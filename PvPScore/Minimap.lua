@@ -1,7 +1,7 @@
 -- Minimap: round button on the minimap edge. Left-click: player browser. Right-click: options. Drag: move it.
 local _, ns = ...
 
-local ICON = "Interface\\AddOns\\PvPScore\\Media\\Icon"
+local ICON = "Interface\\Icons\\Achievement_BG_winWSG"
 local function place(b)
     local a = math.rad(ns.db.minimap.angle or 200)
     local r = (Minimap:GetWidth() / 2) + 10
@@ -23,6 +23,11 @@ local function build()
     mask:SetAllPoints(icon)
     mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
     icon:AddMaskTexture(mask)
+    local num = b:CreateFontString(nil, "OVERLAY")
+    num:SetFont("Fonts\\FRIZQT__.TTF", 8, "OUTLINE")
+    num:SetPoint("BOTTOM", icon, "BOTTOM", 0, 1)
+    num:SetTextColor(1, 0.82, 0.25)
+    num:SetText("1500")
     local border = b:CreateTexture(nil, "OVERLAY")
     border:SetSize(53, 53); border:SetPoint("TOPLEFT")
     border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
