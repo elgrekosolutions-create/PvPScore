@@ -1,9 +1,22 @@
-# WoW Forever addon workspace
+# PvPScore (WoW Forever)
 
-    new-addon.bat MyAddon        create MyAddon\ from _template (+ tests, changelog, luacheck entry)
-    test.bat MyAddon [deploy]    syntax + lint + offline sim, optionally deploy to the game
-    deploy.bat MyAddon [link]    copy (or junction) into _forever_\Interface\AddOns
-    release.bat MyAddon          build releases\MyAddon\<version>\ zip for CurseForge/Wago
+A GearScore-style PvP score for every player, from battleground win rate and scoreboard performance.
+The addon is in [PvPScore/](PvPScore/); design and decisions are in [design/](design/00-overview.md);
+release notes in [changelogs/PvPScore.md](changelogs/PvPScore.md).
+
+## Workspace
+This repo was created from the WoW Forever addon skeleton:
+
+    test.bat PvPScore [deploy]   syntax + lint + offline tests (tests/PvPScore/run.lua), optionally deploy to the game
+    deploy.bat PvPScore          copy into _forever_\Interface\AddOns (dev build: logging, dev seed)
+    release.bat PvPScore         build releases\PvPScore\<version>\ zip for CurseForge/Wago
+
+Tools (run from the repo root):
+
+    tools\bin\lua5.1.exe tools\scenarios.lua      sample outputs of the rating model (design/scenarios-output.txt)
+    tools\bin\lua5.1.exe tools\backtest.lua "<WTF>\SavedVariables\PvPStatsHistory.lua" data\PvPScore\DevSeed.lua
+                                                  backtest on PvP Stats & History data + dev seed for deploys
+    tools\bin\lua5.1.exe tools\log.lua [n] [cat]  the in-game log from the SavedVariables (after /reload)
 
 Set `WOW_ADDONS` if the game is not at `E:\World of Warcraft\_forever_\Interface\AddOns`.
 See CLAUDE.md for the Forever/Midnight API rules.

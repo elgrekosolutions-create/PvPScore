@@ -1,10 +1,12 @@
-# TODO
-- [ ] **Tooltip on allies** (2026-12-16): read the log after hovering (`tools\bin\lua5.1.exe tools\log.lua 80 tooltip`).
-- [ ] In game: options window, browser, minimap button, battleground panel position.
-- [ ] In game: battleground box: does INSTANCE_CHAT addon messaging work right after a match on Forever?
-- [ ] Per-row scores on the Blizzard scoreboard (needs the row frame structure: /fstack on the scoreboard).
-- [ ] In game: character and inspect window labels.
-- [ ] Record AV objective column names the first time we play it.
-- [ ] Two addon users: check the have/want/match round trip per box.
+# TODO (after 0.1.0)
+- [ ] Battleground box: confirm INSTANCE_CHAT addon messages work right after a match on Forever.
+- [ ] Per-row scores on the Blizzard scoreboard (needs the row frame structure: /fstack on a scoreboard row).
+- [ ] Record AV objective column names the first time we play it (classification is by name).
+- [ ] Two addon users: confirm the have/want/match round trip per sync box.
 - [ ] `/pvps trust` or a browser tab for strikes, blocked peers, disputes.
+- [ ] Ask the Forever team whether reading other players' Statistics (achievement comparison) is fine for a public addon.
 - [ ] Decide: single-source shared matches at half weight?
+
+## Done in 0.1.0
+Tooltip on allies (fixed: tooltip lookup + late data), window labels (top-left of the model), options window,
+auto sync with matching boxes, player browser, BG panel, logging for dev installs.
