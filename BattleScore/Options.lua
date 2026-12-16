@@ -42,7 +42,7 @@ end
 
 local function ladder()
     local parts = {}
-    for _, v in ipairs({ 900, 1200, 1500, 1750, 2000, 2200, 2400, 2600 }) do parts[#parts + 1] = R.Colored(v) end
+    for _, v in ipairs({ 900, 1150, 1350, 1500, 1800, 2100, 2400, 2700 }) do parts[#parts + 1] = R.Colored(v) end
     return "Colours: " .. table.concat(parts, "  ")
 end
 
@@ -74,7 +74,7 @@ function Options:Table()
                 "A small movable panel with each team's average score and its best known players."),
             hc = header("Colours"),
             scheme = select_("Colour scheme", { "colors", "scheme" },
-                { gearscore = "GearScore (1500 yellow, blended)", quality = "Item quality (stepped)", plain = "Plain white" }),
+                { gearscore = "Blended (1500 yellow)", quality = "Stepped (1500 yellow)", plain = "Plain white" }),
             lad = { type = "description", order = o(), fontSize = "medium", name = function() return ladder() end },
             wr = check("Colour the win rate %", { "colors", "winrate" }),
             tr = check("Colour the performance tier", { "colors", "tier" }),

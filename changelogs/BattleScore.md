@@ -1,6 +1,8 @@
 # BattleScore changelog
 
 ## Unreleased
+- Colours: grey < white < green < yellow (1500, average) < blue < purple < orange < red. Green now means a bit
+  below average.
 - Scanner and player browser: each player shows their record per battleground (WSG, AB, DI, AV), each coloured
   like a score by what that record is worth.
 - Scanner: clicking a player to target them now works with the default key-down setting.

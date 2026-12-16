@@ -426,26 +426,32 @@ function R.Recalc(stats, summaries, matches)
 end
 
 -- ------------------------------------------------------------------ colours
--- GearScore-style ladder with 1500 as yellow. 2400 (gladiator) sits in orange.
+-- Ladder with 1500 as yellow: grey < white < green < yellow < blue < purple < orange < red. 2400 (gladiator) = orange.
 R.COLOR_STOPS = {
     { 900, 0.55, 0.55, 0.55 },  -- grey
-    { 1200, 1.00, 1.00, 1.00 }, -- white
+    { 1150, 1.00, 1.00, 1.00 }, -- white
+    { 1350, 0.12, 1.00, 0.00 }, -- green
     { 1500, 1.00, 0.82, 0.00 }, -- yellow (base)
-    { 1750, 0.12, 1.00, 0.00 }, -- green
-    { 2000, 0.00, 0.44, 0.87 }, -- blue
-    { 2200, 0.64, 0.21, 0.93 }, -- purple
+    { 1800, 0.00, 0.44, 0.87 }, -- blue (rare)
+    { 2100, 0.64, 0.21, 0.93 }, -- purple
     { 2400, 1.00, 0.50, 0.00 }, -- orange (gladiator)
-    { 2600, 0.90, 0.10, 0.10 }, -- red
+    { 2700, 0.90, 0.10, 0.10 }, -- red
 }
 
--- Colour schemes (display only). "gearscore" is the default ladder above.
+-- Colour schemes (display only). "gearscore" (the default, blended) and "quality" (stepped) share one order:
+-- grey < white < green < yellow (1500) < blue < purple < orange < red.
+local function stepped(stops)
+    local out = {}
+    for i, st in ipairs(stops) do
+        out[#out + 1] = st
+        local nxt = stops[i + 1]
+        if nxt then out[#out + 1] = { nxt[1] - 1, st[2], st[3], st[4] } end
+    end
+    return out
+end
 R.SCHEMES = {
     gearscore = R.COLOR_STOPS,
-    quality = { -- item quality colours, stepped
-        { 1199, 0.62, 0.62, 0.62 }, { 1200, 1, 1, 1 }, { 1499, 1, 1, 1 }, { 1500, 1.00, 0.82, 0.00 }, { 1749, 1.00, 0.82, 0.00 },
-        { 1750, 0.12, 1.00, 0.00 }, { 1999, 0.12, 1.00, 0.00 }, { 2000, 0.00, 0.44, 0.87 }, { 2199, 0.00, 0.44, 0.87 },
-        { 2200, 0.64, 0.21, 0.93 }, { 2399, 0.64, 0.21, 0.93 }, { 2400, 1.00, 0.50, 0.00 },
-    },
+    quality = stepped(R.COLOR_STOPS),
     plain = { { 0, 1, 1, 1 }, { 3000, 1, 1, 1 } },
 }
 local activeStops = R.COLOR_STOPS

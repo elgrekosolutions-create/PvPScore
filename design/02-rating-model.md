@@ -117,7 +117,7 @@ performance tier in the colour of the performance rating), plus **Underdog** / *
 Tiers: S ≥ 2300, A ≥ 2000, B ≥ 1750, C ≥ 1500, D ≥ 1250, E below. `/bscore` shows the full numbers.
 
 ## Colours
-900 grey · 1200 white · **1500 yellow** · 1750 green · 2000 blue · 2200 purple · **2400 orange** · 2600 red, blended in between.
+900 grey · 1150 white · 1350 green · **1500 yellow** · 1800 blue · 2100 purple · **2400 orange** · 2700 red, blended in between (decision 39).
 Split labels: "Win rate" light blue, "Performance" light green; the numbers use the ladder.
 
 ## Sample outputs
