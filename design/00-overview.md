@@ -34,7 +34,7 @@ Shown in the tooltip (and the character and inspect windows), coloured like Gear
 | # | Decision |
 |---|---|
 | 15 | Objectives stay at 10% of the match score. |
-| 16 | Win rate rating weights each game by BG size: AV 2.0, AB and Darkspear 1.3, WSG 1.0. The % shown stays plain wins / games. |
+| 16 | Win rate rating weights each game by BG size: AV 2.0, AB and Darkspear 1.3, WSG 1.0. The % shown stays plain wins / games. **Replaced by 38.** |
 | 17 | Dev installs log everything (Log.lua) to the SavedVariables and chat, for debugging in game. |
 | 18 | Options window (AceConfig): tooltip on/off and style (short / wide), battleground panel, colour scheme, colour toggles, minimap button. **No option changes the algorithm.** |
 | 19 | Auto sync boxes: party, friends, guild, battleground. A box syncs only when **both sides** ticked it, and only with someone really in that group. |
@@ -51,8 +51,9 @@ Shown in the tooltip (and the character and inspect windows), coloured like Gear
 | 30 | Conflicting versions of one BG: foreign loses first, then impossible, then the one that inflates more; ties keep the one we had. Small damage/healing differences (DoT/HoT ticks after the end, ≤ 3% or 3,000) are the same match, not a conflict. |
 | 31 | All flat numbers in the checks scale with the match (median player output, damage per KB), so they work in every level bracket. |
 | 32 | Cross-team consistency (KB vs deaths, healing vs damage) never refuses a match, since long AVs rotate players; it only decides which version drops in a conflict. Hard limits still refuse. |
-| 33 | Win rate keeps the linear pull toward 50% up to 100 games (considered a square-root version; kept the current one: a short record like 2/10 staying near average is acceptable). |
+| 33 | Win rate keeps the linear pull toward 50% up to 100 games (considered a square-root version; kept the current one: a short record like 2/10 staying near average is acceptable). **Replaced by 38.** |
 | 34 | Win rate curve is flat near 50% (45–55% within ±150 of 1500) and steep further out; 66% over 100 games still = 2400. |
 | 35 | Character and inspect windows show a GearScore-style label (score, then win % - tier) on an overlay at the top-left of the model (the bottom row has the weapon slots); inspecting an unknown player requests their Statistics. |
 | 36 | Under 10 games the win rate shows as wins/games (0/2) instead of a percentage, everywhere. |
 | 37 | Scanner (off by default): out of combat, reads the Statistics of nearby players (nameplates, party, raid), one per second, not again within 60 s or while fresh (6 h). Lists players at or above a minimum score (option, default 1800) in a window with Whisper / Invite. Display only. | Closing the window stops the scan; minimize keeps scanning and reopens the window on a new find. Scanner reads share one recompute per 3 s. Stops in battlegrounds, arenas and dungeons.
+| 38 | Win rate by team size: one player is 1/size of the team, so the gap from 50% is scaled by size/10 (60% in AV = 0.40, in WSG = 0.10) and each BG gives games / (size/10)² of evidence. Skill = evidence-weighted average, pulled toward 50% statistically (τ = 0.10). 60% over 100 AV = 60% over 100 WSG = 1972; 66% over 100 WSG still 2400. Replaces 16 and 33. |

@@ -1,6 +1,9 @@
 # BattleScore changelog
 
 ## 0.1.3
+- Win rate rating rethought: one player is 1 of 10 in WSG but 1 of 40 in AV, so a win rate above 50% in AV means
+  more, but each AV game is weaker evidence. 60% over 100 AVs now rates like 60% over 100 WSGs; losing AVs no longer
+  drags down a strong WSG record. Short records move a bit more than before (7/10 = 1774).
 - Scanner: switch it on and it reads the players around you (out of combat, one per second) and lists the ones at or
   above a minimum score (option, default 1800) in a resizable window with Whisper, Invite and Inspect buttons and
   the normal player menu on right-click. `/bscore scan`.

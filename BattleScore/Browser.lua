@@ -110,10 +110,15 @@ function B.History(key, max)
         local dTeam = now.team - prev.team
         if inStats then
             -- already counted in their Statistics: show what this game contributes there (with vs without it)
-            local _, _, ww, wg = R.StatsTotals(st)
-            local f = R.BGWeight(e.m.map)
+            local _, _, tally = R.StatsTotals(st)
+            local bgKey = R.BGKey(e.m.map)
             local won = e.m.winner == e.p.team
-            if wg - f > 0 then dTeam = R.TeamRating(ww, wg) - R.TeamRating(ww - (won and f or 0), wg - f) end
+            local b = tally[bgKey] or tally.other
+            if b and b.g > 1 then
+                local with = R.TeamRatingBG(tally)
+                b.g, b.w = b.g - 1, b.w - (won and 1 or 0)
+                dTeam = with - R.TeamRatingBG(tally)
+            end
         end
         out[#out + 1] = {
             t = e.m.t or 0, name = e.m.name or tostring(e.m.map), won = e.m.winner and (e.m.winner == e.p.team),

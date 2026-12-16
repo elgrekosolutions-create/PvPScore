@@ -24,6 +24,9 @@ R.cfg = {
     -- win rate: 1500 + span * tanh((w - 0.5) / soft), w pulled toward 50% until fullGames are known
     -- flat near 50% (power > 1), steep further out; 50% = 1500 and 66% over 100 games = 2400
     teamSpan = 1300, teamSoft = 0.1756, teamPower = 1.715, teamFullGames = 100,
+    -- win rate -> skill: players really differ by about this much (as a WSG win rate gap from 50%); the statistical
+    -- pull toward 50% follows from it and the games played. WSG 66% over 100 games stays 2400.
+    teamTau = 0.10,
     -- performance: 1500 + span * tanh(avg / soft) * min(1, matches / fullMatches)
     perfSpan = 1300, perfSoft = 1.2, perfFullMatches = 10, window = 10, decay = 0.9,
     -- match score weights (each term is a log2 ratio clipped to +-2)
@@ -88,26 +91,37 @@ function R.MatchWeight(dur)
 end
 
 
--- Battlegrounds: a win in a big BG says more (one player can swing a 10v10, hardly a 40v40).
--- The win rate RATING uses these weights; the win rate % shown stays the plain wins / games.
+-- Battlegrounds: one player is 1/team size of the team, so they move the win rate by skill / size. A win rate gap
+-- from 50% therefore means more in a big BG (60% in AV is very good), but each game is the same coin-flip noise, so
+-- a big BG gives less evidence per game. The win rate % shown stays the plain wins / games.
 R.BG_KEYS = { [489] = "wsg", [529] = "ab", [30] = "av", [2997] = "di" }
-R.BG_WEIGHT = { wsg = 1.0, ab = 1.3, di = 1.3, av = 2.0 }
+R.BG_SIZE = { wsg = 10, ab = 15, di = 15, av = 40, other = 10 }
 
-function R.BGWeight(map) return R.BG_WEIGHT[R.BG_KEYS[map] or ""] or 1.0 end
+function R.BGKey(map) return R.BG_KEYS[map] or "other" end
+--- team size relative to WSG (WSG 1, AB / Darkspear 1.5, AV 4)
+function R.BGScale(key) return (R.BG_SIZE[key] or 10) / 10 end
 
---- Statistics -> plain wins/games and weighted wins/games.
--- st = { w, g, t, bg = { wsg = {w, g}, ... } }; games not covered by bg (other BGs) weigh 1.0.
+--- Statistics -> plain wins/games and per-BG tallies { key = { w, g } }.
+-- st = { w, g, t, bg = { wsg = {w, g}, ... } }; games not covered by bg (other BGs) count as "other" (WSG size).
 function R.StatsTotals(st)
-    if not st then return 0, 0, 0, 0 end
+    if not st then return 0, 0, {} end
     local w, g = st.w or 0, st.g or 0
-    local ww, wg, cw, cg = 0, 0, 0, 0
+    local tally, cw, cg = {}, 0, 0
     for key, b in pairs(st.bg or {}) do
-        local f = R.BG_WEIGHT[key] or 1.0
-        ww, wg = ww + f * (b.w or 0), wg + f * (b.g or 0)
+        tally[key] = { w = b.w or 0, g = b.g or 0 }
         cw, cg = cw + (b.w or 0), cg + (b.g or 0)
     end
     local restW, restG = math.max(0, w - cw), math.max(0, g - cg)
-    return w, g, ww + restW, wg + restG
+    if restG > 0 then tally.other = { w = math.min(restW, restG), g = restG } end
+    return w, g, tally
+end
+
+--- adds wins/games of one BG to a tally
+function R.Tally(tally, key, w, g)
+    local t = tally[key]
+    if not t then t = { w = 0, g = 0 }; tally[key] = t end
+    t.w, t.g = t.w + (w or 0), t.g + (g or 0)
+    return tally
 end
 
 --- Personal performance tier, E (lowest) .. S.
@@ -117,15 +131,32 @@ function R.Tier(perf)
     return "E"
 end
 -- ------------------------------------------------------------------ win rate
-function R.TeamRating(wins, games)
+--- Win rate rating from per-BG tallies { key = { w, g } }.
+-- skill per BG  = (win% - 50%) * size/10            (in WSG terms: 60% in AV = 0.40, 60% in WSG = 0.10)
+-- evidence      = games / (size/10)^2               (16 AVs tell as much as 1 WSG)
+-- skill         = evidence-weighted average, pulled toward 0 by tau^2 / (tau^2 + 0.25 / evidence),
+--                 rescaled so WSG 100 games is not pulled (66% over 100 WSG = 2400)
+function R.TeamRatingBG(tally)
     local c = R.cfg
-    games = games or 0
-    if games <= 0 then return R.BASE end
-    local w = clamp((wins or 0) / games, 0, 1)
-    local conf = math.min(1, games / c.teamFullGames)
-    local x = (w - 0.5) * conf
+    local num, n = 0, 0
+    for key, b in pairs(tally or {}) do
+        local g = b.g or 0
+        if g > 0 then
+            local sc = R.BGScale(key)
+            num = num + ((b.w or 0) - g / 2) / sc
+            n = n + g / (sc * sc)
+        end
+    end
+    if n <= 0 then return R.BASE end
+    local t2 = c.teamTau * c.teamTau
+    local x = (num / n) * (t2 / (t2 + 0.25 / n)) / (t2 / (t2 + 0.25 / c.teamFullGames))
     local sign = x < 0 and -1 or 1
     return R.BASE + sign * c.teamSpan * tanh((math.abs(x) / c.teamSoft) ^ c.teamPower)
+end
+
+--- Win rate rating for wins / games of WSG-sized battlegrounds.
+function R.TeamRating(wins, games)
+    return R.TeamRatingBG({ wsg = { w = wins or 0, g = games or 0 } })
 end
 
 -- ------------------------------------------------------------------ one match
@@ -319,9 +350,10 @@ function R.Fold(summaries, m)
             local sum = summaries[p.key]
             if not sum then sum = { n = 0, w = 0, t1 = 0, last = {} }; summaries[p.key] = sum end
             if weight > 0 and (m.winner == 0 or m.winner == 1) then
-                local f = R.BGWeight(m.map)
-                sum.n, sum.wn = sum.n + 1, (sum.wn or 0) + f
-                if p.team == m.winner then sum.w, sum.ww = sum.w + 1, (sum.ww or 0) + f end
+                local won = p.team == m.winner
+                sum.n = sum.n + 1
+                if won then sum.w = sum.w + 1 end
+                sum.bg = R.Tally(sum.bg or {}, R.BGKey(m.map), won and 1 or 0, 1)
             end
             sum.t1 = math.max(sum.t1, m.t or 0)
             local last = sum.last
@@ -340,13 +372,18 @@ function R.Recalc(stats, summaries, matches)
     local acc = {}
     local function A(k)
         local a = acc[k]
-        if not a then a = { wins = 0, games = 0, ww = 0, wg = 0, entries = {}, last = 0 }; acc[k] = a end
+        if not a then a = { wins = 0, games = 0, bg = {}, entries = {}, last = 0 }; acc[k] = a end
         return a
     end
     for k, sum in pairs(summaries or {}) do
         local a = A(k)
         if counts(stats[k], sum.t1) then
-            a.wins, a.games, a.ww, a.wg = sum.w, sum.n, sum.ww or sum.w, sum.wn or sum.n
+            a.wins, a.games = sum.w, sum.n
+            if sum.bg then
+                for key, b in pairs(sum.bg) do R.Tally(a.bg, key, b.w, b.g) end
+            else -- summaries folded before per-BG tallies: count as WSG-sized
+                R.Tally(a.bg, "other", sum.w, sum.n)
+            end
         end
         for i, e in ipairs(sum.last or {}) do a.entries[i] = e end
     end
@@ -361,9 +398,10 @@ function R.Recalc(stats, summaries, matches)
                 local a = A(p.key)
                 a.class, a.last = p.class or a.class, math.max(a.last, m.t or 0)
                 if weight > 0 and (m.winner == 0 or m.winner == 1) and counts(stats[p.key], m.t) then
-                    local f = R.BGWeight(m.map)
-                    a.games, a.wg = a.games + 1, a.wg + f
-                    if p.team == m.winner then a.wins, a.ww = a.wins + 1, a.ww + f end
+                    local won = p.team == m.winner
+                    a.games = a.games + 1
+                    if won then a.wins = a.wins + 1 end
+                    R.Tally(a.bg, R.BGKey(m.map), won and 1 or 0, 1)
                 end
                 a.entries[#a.entries + 1] = { s = sc.s, w = weight, t = m.t or 0, def = sc.def or nil }
             end
@@ -373,9 +411,10 @@ function R.Recalc(stats, summaries, matches)
     local out = {}
     for k, a in pairs(acc) do
         local st = stats[k]
-        local sw, sg, sww, swg = R.StatsTotals(st)
+        local sw, sg, stally = R.StatsTotals(st)
         local wins, games = a.wins + sw, a.games + sg
-        local team = R.TeamRating(a.ww + sww, a.wg + swg)
+        for key, b in pairs(stally) do R.Tally(a.bg, key, b.w, b.g) end
+        local team = R.TeamRatingBG(a.bg)
         local perf, pn, defs = R.PerfRating(a.entries, R.PerfPrior(team, games))
         out[k] = { team = team, perf = perf, final = R.Final(team, perf), wins = wins, games = games, pn = pn,
             pct = games > 0 and wins / games or nil, class = a.class,

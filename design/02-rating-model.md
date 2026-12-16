@@ -5,29 +5,42 @@ final = (win rate + performance) / 2          both 1500 at neutral
 ```
 
 ## Win rate
-Each game counts with its battleground's weight (a win in a 40v40 says more than in a 10v10):
+One player is 1/team size of their team, so they move the win rate by about skill / team size. A gap from 50% in a big
+battleground therefore means **more** (60% in AV is very good), but every game is the same coin-flip noise, so a big
+battleground gives **less evidence per game** (decision 38; replaces the per-BG weights of decision 16).
 
-| BG | weight |
-|---|---|
-| Alterac Valley | 2.0 |
-| Arathi Basin, Darkspear Islands | 1.3 |
-| Warsong Gulch | 1.0 |
-| other / unknown | 1.0 |
+| BG | team size | scale s = size / 10 | evidence per game = 1 / s² |
+|---|---|---|---|
+| Warsong Gulch, other / unknown | 10 | 1.0 | 1 |
+| Arathi Basin, Darkspear Islands | 15 | 1.5 | 0.44 |
+| Alterac Valley | 40 | 4.0 | 0.0625 |
 
 Per-BG wins/games come from Statistics (also read from other players) and from shared matches. The **win rate % shown
-is the plain wins / games**; the weights only change the rating and its colour.
+is the plain wins / games**; the model only changes the rating and its colour.
 ```
-w     = Σ weight·wins / Σ weight·games   (Statistics + shared BGs that ended after the Statistics were read)
-x     = (w − 0.5) · min(1, Σ weight·games / 100)
-rate  = 1500 ± 1300 · tanh((|x| / 0.1756) ^ 1.715)      flat near 50%, steep further out
+skill_b = (wins_b / games_b − 0.5) · s_b                 per BG, in WSG terms
+N       = Σ games_b / s_b²                               evidence, in WSG games
+skill   = Σ (games_b / s_b) · (win%_b − 0.5) / N         evidence-weighted average
+x       = skill · k(N) / k(100),  k(N) = τ² / (τ² + 0.25 / N),  τ = 0.10    statistical pull toward 50%
+rate    = 1500 ± 1300 · tanh((|x| / 0.1756) ^ 1.715)
 ```
+WSG-only records (games = N):
+
 | games | 25% | 40% | 45% | 50% | 55% | 60% | 66% | 75% | 100% |
 |---|---|---|---|---|---|---|---|---|---|
-| 10 | 1469 | 1490 | | 1500 | | 1510 | 1531 | 1563 | 1650 |
-| 30 | 1235 | 1437 | | 1500 | | 1563 | 1650 | 1830 | 2336 |
-| 100+ | 265 | 1028 | 1350 | 1500 | 1650 | 1972 | **2400** | 2735 | 2800 |
+| 10 | 1105 | 1415 | 1474 | 1500 | 1526 | 1585 | 1688 | 1895 | 2506 |
+| 30 | 538 | 1247 | 1422 | 1500 | 1578 | 1753 | 2040 | 2462 | 2795 |
+| 100 | 265 | 1028 | 1350 | 1500 | 1650 | 1972 | **2400** | 2735 | 2800 |
 
-45–55% stays within ±150 of 1500 (was ±340); 66% over 100 games is still 2400.
+Mixed records:
+
+| record | rating |
+|---|---|
+| AV 60/100 | 1972 (= WSG 60/100) |
+| AV 55/100 | 1650 |
+| AV 60/300 | 2653 |
+| WSG 17/22, AV 4/13, DI 0/1 (58% plain) | 2200 |
+| AV 15/47, AB 3/10, WSG 4/7, DI 1/2 (35% plain) | 1087 |
 
 If the win rate comes from the game's Statistics, the tooltip marks it with a blue `*` (verified).
 
@@ -121,4 +134,4 @@ Full output in [scenarios-output.txt](scenarios-output.txt). Highlights (10v10, 
 | Weak player, 0 KB, 8 deaths | 3% | 0% | −1.61 | 1387 | 366 |
 | Top healer in a 40v40 | 0% | 10% | +1.35 | 1605 | 2552 |
 
-Backtest on the user's 27 PSH matches: their main 2249 (win rate 2079 from 26/34, performance 2420, 3 defender matches).
+Backtest on the user's 27 PSH matches: their main win rate 2474 from DI 11/16, AB 12/12, WSG 3/6 (was 2079 from 26/34, performance 2420, 3 defender matches).

@@ -21,7 +21,7 @@ do
     check(R.TeamRating(0, 0) == 1500, "win rate: no games = 1500")
     check(near(R.TeamRating(50, 100), 1500), "win rate: 50% = 1500")
     check(near(R.TeamRating(66, 100), 2400, 5), "win rate: 66% of 100 = 2400")
-    check(R.TeamRating(3, 3) < 1620, "win rate: 3/3 stays close to 1500")
+    check(R.TeamRating(3, 3) < 1800, "win rate: 3/3 is held back")
     check(R.TeamRating(34, 100) < 700, "win rate: 34% of 100 is low")
 
     local r, g = R.Color(1500)
@@ -310,16 +310,21 @@ end
 -- ---------------------------------------------------------------- BG weights, tiers, tooltip, logging
 do
     local R = dofile("BattleScore/Rating.lua")
-    check(R.BGWeight(30) > R.BGWeight(529) and R.BGWeight(529) > R.BGWeight(489) and R.BGWeight(489) >= 1,
-        "bg weight: AV > AB > WSG")
-    check(R.BGWeight(529) == R.BGWeight(2997), "bg weight: AB = Darkspear")
-    local w, g, ww, wg = R.StatsTotals({ w = 30, g = 50, bg = { av = { w = 10, g = 10 }, wsg = { w = 0, g = 10 } } })
-    check(w == 30 and g == 50 and near(wg, 10 * 2 + 10 * 1 + 30, 0.01) and near(ww, 20 + 0 + 20, 0.01),
-        "stats totals: per-BG weighted, the rest at 1.0")
-    -- same plain win rate, wins in AV rate higher than wins in WSG
+    check(R.BGScale("av") == 4 and R.BGScale("ab") == 1.5 and R.BGScale("ab") == R.BGScale("di") and R.BGScale("wsg") == 1,
+        "bg scale: team size / 10")
+    local w, g, tally = R.StatsTotals({ w = 30, g = 50, bg = { av = { w = 10, g = 10 }, wsg = { w = 0, g = 10 } } })
+    check(w == 30 and g == 50 and tally.av.g == 10 and tally.wsg.w == 0 and tally.other.w == 20 and tally.other.g == 30,
+        "stats totals: per-BG tallies, the rest as other")
+    -- decision 38: gap from 50% x team size, evidence = games / (size/10)^2
+    check(near(R.TeamRatingBG({ av = { w = 60, g = 100 } }), R.TeamRating(60, 100), 1), "win rate: 60% of 100 AV = 60% of 100 WSG")
+    check(R.TeamRatingBG({ av = { w = 180, g = 300 } }) > 2600, "win rate: 60% of 300 AV is excellent")
+    check(near(R.TeamRatingBG({ av = { w = 55, g = 100 } }), 1650, 10), "win rate: 55% of 100 AV = 1650")
+    check(near(R.TeamRatingBG({ wsg = { w = 17, g = 22 }, av = { w = 4, g = 13 }, di = { w = 0, g = 1 } }), 2200, 10),
+        "win rate: 77% WSG with AV losses = 2200 (AV losses only nudge)")
+    check(near(R.TeamRating(7, 10), 1774, 10) and near(R.TeamRating(2, 10), 975, 10), "win rate: 7/10 = 1774, 2/10 = 975")
     local av = R.Recalc({ x = { w = 60, g = 100, t = 1, bg = { av = { w = 40, g = 50 }, wsg = { w = 20, g = 50 } } } }, {}, {})
     local ws = R.Recalc({ x = { w = 60, g = 100, t = 1, bg = { av = { w = 20, g = 50 }, wsg = { w = 40, g = 50 } } } }, {}, {})
-    check(av.x.pct == ws.x.pct and av.x.team > ws.x.team, "win rate: same %, AV wins worth more")
+    check(av.x.pct == ws.x.pct and ws.x.team > av.x.team, "win rate: same %, WSG wins are stronger evidence")
     check(R.Tier(2400) == "S" and R.Tier(2100) == "A" and R.Tier(1800) == "B" and R.Tier(1550) == "C"
         and R.Tier(1300) == "D" and R.Tier(900) == "E", "tiers E..S")
 end
