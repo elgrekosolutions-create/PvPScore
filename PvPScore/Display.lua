@@ -142,19 +142,20 @@ ns:On("ID_UPDATED", function()
     D.AddTo(GameTooltip, r)
 end)
 
--- Character / inspect window: GearScore-style label on top of the model, bottom-left.
+-- Character / inspect window: GearScore-style label on top of the model, top-left (clear of the weapon slots).
 -- An overlay frame (not a bare font string) so the 3D model can't draw over it.
 local function makeLabel(parent, anchor)
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(160, 40)
     f:SetFrameStrata(parent:GetFrameStrata() or "MEDIUM")
     f:SetFrameLevel((parent:GetFrameLevel() or 1) + 20)
-    f:SetPoint("BOTTOMLEFT", anchor or parent, "BOTTOMLEFT", 10, 10)
+    -- top-left of the model: the bottom row is taken by the weapon slots
+    f:SetPoint("TOPLEFT", anchor or parent, "TOPLEFT", 8, -8)
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    f.title:SetPoint("BOTTOMLEFT", 0, 16)
+    f.title:SetPoint("TOPLEFT", 0, 0)
     f.title:SetJustifyH("LEFT")
     f.line = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    f.line:SetPoint("BOTTOMLEFT", 0, 0)
+    f.line:SetPoint("TOPLEFT", 0, -16)
     f.line:SetJustifyH("LEFT")
     f:EnableMouse(false)
     return f
