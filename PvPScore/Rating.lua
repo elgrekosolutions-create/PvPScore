@@ -285,7 +285,7 @@ function R.Recalc(stats, summaries, matches)
     local acc = {}
     local function A(k)
         local a = acc[k]
-        if not a then a = { wins = 0, games = 0, ww = 0, wg = 0, entries = {} }; acc[k] = a end
+        if not a then a = { wins = 0, games = 0, ww = 0, wg = 0, entries = {}, last = 0 }; acc[k] = a end
         return a
     end
     for k, sum in pairs(summaries or {}) do
@@ -304,6 +304,7 @@ function R.Recalc(stats, summaries, matches)
             local sc = scores[p.key]
             if sc then
                 local a = A(p.key)
+                a.class, a.last = p.class or a.class, math.max(a.last, m.t or 0)
                 if (m.winner == 0 or m.winner == 1) and counts(stats[p.key], m.t) then
                     local f = R.BGWeight(m.map)
                     a.games, a.wg = a.games + 1, a.wg + f
@@ -322,7 +323,9 @@ function R.Recalc(stats, summaries, matches)
         local team = R.TeamRating(a.ww + sww, a.wg + swg)
         local perf, pn, defs = R.PerfRating(a.entries)
         out[k] = { team = team, perf = perf, final = R.Final(team, perf), wins = wins, games = games, pn = pn,
-            pct = games > 0 and wins / games or nil, tier = pn > 0 and R.Tier(perf) or nil,
+            pct = games > 0 and wins / games or nil, class = a.class,
+            last = a.last > 0 and a.last or (st and st.t) or nil,
+            tier = pn > 0 and R.Tier(perf) or nil,
             defs = defs, verified = st ~= nil or nil, tag = pn >= 3 and R.Tag(team, perf) or nil }
     end
     return out
@@ -341,8 +344,21 @@ R.COLOR_STOPS = {
     { 2600, 0.90, 0.10, 0.10 }, -- red
 }
 
+-- Colour schemes (display only). "gearscore" is the default ladder above.
+R.SCHEMES = {
+    gearscore = R.COLOR_STOPS,
+    quality = { -- item quality colours, stepped
+        { 1199, 0.62, 0.62, 0.62 }, { 1200, 1, 1, 1 }, { 1499, 1, 1, 1 }, { 1500, 1.00, 0.82, 0.00 }, { 1749, 1.00, 0.82, 0.00 },
+        { 1750, 0.12, 1.00, 0.00 }, { 1999, 0.12, 1.00, 0.00 }, { 2000, 0.00, 0.44, 0.87 }, { 2199, 0.00, 0.44, 0.87 },
+        { 2200, 0.64, 0.21, 0.93 }, { 2399, 0.64, 0.21, 0.93 }, { 2400, 1.00, 0.50, 0.00 },
+    },
+    plain = { { 0, 1, 1, 1 }, { 3000, 1, 1, 1 } },
+}
+local activeStops = R.COLOR_STOPS
+function R.SetScheme(name) activeStops = R.SCHEMES[name] or R.COLOR_STOPS end
+
 function R.Color(v)
-    local s = R.COLOR_STOPS
+    local s = activeStops
     if v <= s[1][1] then return s[1][2], s[1][3], s[1][4] end
     for i = 2, #s do
         local a, b = s[i - 1], s[i]

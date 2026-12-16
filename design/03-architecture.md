@@ -12,7 +12,12 @@ PvPScore/
   Stats.lua       Statistics: own (GetStatistic) and others (achievement comparison)
   Match.lua       end-of-BG scoreboard → match record
   Comm.lua        sharing with guild / party (AceComm + LibSerialize + LibDeflate)
-  Display.lua     tooltip lines, character / inspect window label
+  Config.lua      user options (PvPScoreDB.profile), ID_CONFIG_CHANGED
+  Display.lua     tooltip (short / wide), character / inspect window label
+  BGFrame.lua     battleground panel: team averages, best known players
+  Browser.lua     player browser window
+  Options.lua     AceConfig options window (General, Auto sync, Developer on dev installs)
+  Minimap.lua     minimap button (left: browser, right: options)
   Slash.lua       /pvps
 tools/
   backtest.lua    replay PSH matches, report, write data/PvPScore/DevSeed.lua

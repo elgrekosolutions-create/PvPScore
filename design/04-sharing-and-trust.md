@@ -1,13 +1,18 @@
 # Sharing and trust
 
 ## Protocol (Comm.lua, prefix `PvPScore1`, protocol 1)
+Four auto sync boxes in the options: **party**, **friends**, **guild**, **battleground**. Every message carries its box
+(`ch`). The receiver drops it unless (1) its own box is ticked and (2) the sender really is in that group: in the
+party/raid, on the friends list, in the guild, or in the same battleground (instance chat, or in our last match). For
+broadcast channels the box must match the channel (GUILD = guild, PARTY/RAID = party, INSTANCE_CHAT = bg). Replies go back
+under the same box, so a box only ever syncs when both sides ticked it.
+
 | Message | Sent | Content |
 |---|---|---|
-| `have` | GUILD and PARTY/RAID, 10 s after login and after leaving a BG; `/pvps sync` | ids of the newest 40 matches |
-| `want` | WHISPER back | up to 10 ids we have neither stored nor folded |
-| `match` | WHISPER | t, map, name, dur, winner, players (scoreboard only; receivers compute every rating) |
-Payload: LibSerialize → LibDeflate → addon-channel encoding. Never sent inside a battleground or in combat.
-`/pvps share off` disables it entirely.
+| `have` | GUILD, PARTY/RAID, WHISPER to up to 25 online friends: 10 s after login and after leaving a BG. INSTANCE_CHAT right after a match ends. Also "Sync now" | box, ids of the newest 40 matches |
+| `want` | WHISPER back | box, up to 10 ids we have neither stored nor folded |
+| `match` | WHISPER | box, t, map, name, dur, winner, players (scoreboard only; receivers compute every rating) |
+Payload: LibSerialize, then LibDeflate, then addon-channel encoding. Nothing is sent in combat.
 
 ## Identity
 - **Match id** = map : winner : hash(players) : ΣKB : Σdeaths : Σdamage : Σhealing. Every client that saw the same

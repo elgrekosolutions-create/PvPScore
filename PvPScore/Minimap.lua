@@ -1,0 +1,57 @@
+-- Minimap: round button on the minimap edge. Left-click: player browser. Right-click: options. Drag: move it.
+local _, ns = ...
+
+local ICON = "Interface\\Icons\\Achievement_BG_winWSG"
+local function place(b)
+    local a = math.rad(ns.db.minimap.angle or 200)
+    local r = (Minimap:GetWidth() / 2) + 10
+    b:ClearAllPoints()
+    b:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * r, math.sin(a) * r)
+end
+
+local function build()
+    if not Minimap or ns.MinimapButton then return end
+    local b = CreateFrame("Button", "PvPScoreMinimapButton", Minimap)
+    b:SetSize(31, 31)
+    b:SetFrameStrata("MEDIUM"); b:SetFrameLevel(8)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:RegisterForDrag("LeftButton")
+    b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(20, 20); icon:SetPoint("CENTER", 0, 1); icon:SetTexture(ICON)
+    local mask = b:CreateMaskTexture()
+    mask:SetAllPoints(icon)
+    mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    icon:AddMaskTexture(mask)
+    local border = b:CreateTexture(nil, "OVERLAY")
+    border:SetSize(53, 53); border:SetPoint("TOPLEFT")
+    border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    b:SetScript("OnClick", function(_, mouse)
+        if mouse == "RightButton" then ns.Options:Open() else ns.Browser:Toggle() end
+    end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine("PvPScore")
+        GameTooltip:AddLine("Left-click: players  |  Right-click: options", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnDragStart", function(self)
+        self:SetScript("OnUpdate", function()
+            local mx, my = Minimap:GetCenter()
+            local cx, cy = GetCursorPosition()
+            local s = Minimap:GetEffectiveScale()
+            ns.db.minimap.angle = math.deg(math.atan2(cy / s - my, cx / s - mx))
+            place(self)
+        end)
+    end)
+    b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+    place(b)
+    b:SetShown(ns.db.minimap.shown)
+    ns.MinimapButton = b
+end
+
+ns:On("PLAYER_LOGIN", function() C_Timer.After(0.5, function() xpcall(build, ns.OnError) end) end)
+ns:On("ID_CONFIG_CHANGED", function(path)
+    if path[1] == "minimap" and ns.MinimapButton then ns.MinimapButton:SetShown(ns.db.minimap.shown) end
+end)

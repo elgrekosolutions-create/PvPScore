@@ -1,10 +1,12 @@
--- Comm: share battleground results with friendly addon users (guild, party/raid) so everyone's
--- scores are rebuilt from more matches. Out of combat and outside battlegrounds only.
---   "have"  { ids = recent match ids }        -> broadcast
---   "want"  { ids = ids we don't have }       -> whisper back
---   "match" { m = match record }              -> whisper; validated by Store.AddMatch, then recomputed
--- Matches carry the scoreboard only; the receiver computes every rating itself.
--- Trust: a sender could invent a match. Every match keeps its source (m.src) so it can be filtered later.
+-- Comm: auto sync of battleground results with friendly addon users, so everyone's scores are rebuilt
+-- from more matches. Four boxes in the options: party, friends, guild, bg (the battleground you're in).
+-- A box only syncs if BOTH sides ticked it: every message carries its box ("ch"); the receiver drops it unless
+-- its own box is ticked AND the sender really is in that group (in the party, on the friends list, in the guild,
+-- in the same battleground). Replies go back under the same box.
+--   "have"  { ch, ids = recent match ids }   -> PARTY/RAID, GUILD, INSTANCE_CHAT, or WHISPER to online friends
+--   "want"  { ch, ids = ids we don't have }  -> WHISPER back
+--   "match" { ch, m = match record }         -> WHISPER; validated by Store.AddMatch, then recomputed
+-- Matches carry the scoreboard only; the receiver computes every rating itself. Trust rules: Store.lua.
 local _, ns = ...
 
 local Comm = {}
@@ -12,8 +14,10 @@ ns.Comm = Comm
 
 Comm.PREFIX = "PvPScore1"
 Comm.PROTOCOL = 1
-local HAVE_MAX, SEND_MAX = 40, 10
+Comm.CHANNELS = { "party", "friends", "guild", "bg" }
+local HAVE_MAX, SEND_MAX, FRIENDS_MAX = 40, 10, 25
 local FIELDS = { "t", "map", "name", "dur", "winner", "players" }
+local DIST_CH = { PARTY = "party", RAID = "party", GUILD = "guild", INSTANCE_CHAT = "bg" }
 
 local AceComm = LibStub("AceComm-3.0", true)
 local LS = LibStub("LibSerialize", true)
@@ -33,19 +37,62 @@ function Comm.Decode(s)
     return nil
 end
 
-local function enabled() return AceComm and LS and LD and PvPScoreDB and PvPScoreDB.share end
+local function libs() return AceComm and LS and LD end
+function Comm.Enabled(ch) return libs() and ns.db and ns.db.sync and ns.db.sync[ch] == true end
 
 local function inBattleground()
     local _, t = IsInInstance()
     return t == "pvp" or t == "arena"
 end
 
+local function short(name) return Ambiguate and Ambiguate(name, "none") or (name:match("^([^%-]+)") or name) end
+local function nameOf(s) return (s or ""):match("^([^%-]+)") end
+
+local function isFriend(sender)
+    if not (C_FriendList and C_FriendList.GetFriendInfo) then return false end
+    local ok, info = pcall(C_FriendList.GetFriendInfo, short(sender))
+    return ok and info ~= nil
+end
+
+local function inLastBattleground(sender)
+    local n, best = nameOf(sender), nil
+    for _, m in pairs(PvPScoreDB.matches) do
+        if m.src == "self" and (not best or (m.t or 0) > (best.t or 0)) then best = m end
+    end
+    if best and time() - (best.t or 0) < 3600 then
+        for _, p in ipairs(best.players) do if nameOf(p.key) == n then return true end end
+    end
+    return false
+end
+
+--- Is sender really in the group the box stands for?
+function Comm.SenderFits(ch, sender, dist)
+    if ch == "party" then
+        return (UnitInParty and UnitInParty(short(sender))) or (UnitInRaid and UnitInRaid(short(sender)) ~= nil) or false
+    elseif ch == "guild" then
+        if dist == "GUILD" then return true end
+        if C_GuildInfo and C_GuildInfo.MemberExistsByName then
+            local ok, yes = pcall(C_GuildInfo.MemberExistsByName, short(sender))
+            return ok and yes or false
+        end
+        return IsInGuild and IsInGuild() or false
+    elseif ch == "friends" then
+        return isFriend(sender)
+    elseif ch == "bg" then
+        return dist == "INSTANCE_CHAT" or inLastBattleground(sender)
+    end
+    return false
+end
+
 function Comm.Send(msg, dist, target)
-    if not enabled() then return end
+    if not libs() then return end
     msg.v = Comm.PROTOCOL
     local text = Comm.Encode(msg)
-    ns.Log("comm", "send %s to %s%s (%d bytes)", msg.op, dist, target and (" " .. target) or "", #text)
-    ns.Util.Queue(function() Comm:SendCommMessage(Comm.PREFIX, text, dist, target, "BULK") end)
+    ns.Log("comm", "send %s [%s] to %s%s (%d bytes)", msg.op, msg.ch, dist, target and (" " .. target) or "", #text)
+    ns.Util.Queue(function()
+        local ok, err = pcall(Comm.SendCommMessage, Comm, Comm.PREFIX, text, dist, target, "BULK")
+        if not ok then ns.Log("comm", "send failed on %s: %s", dist, err) end
+    end)
 end
 
 function Comm.RecentIds()
@@ -57,13 +104,34 @@ function Comm.RecentIds()
     return ids
 end
 
-function Comm.Announce()
-    if not enabled() or inBattleground() then return end
+local function onlineFriends()
+    local out = {}
+    if not (C_FriendList and C_FriendList.GetNumFriends) then return out end
+    for i = 1, C_FriendList.GetNumFriends() or 0 do
+        local info = C_FriendList.GetFriendInfoByIndex(i)
+        if info and info.connected and info.name then out[#out + 1] = info.name end
+        if #out >= FRIENDS_MAX then break end
+    end
+    return out
+end
+
+--- Tells every ticked group which matches we have.
+function Comm.Announce(onlyBG)
     local ids = Comm.RecentIds()
     if #ids == 0 then return end
-    if IsInGuild and IsInGuild() then Comm.Send({ op = "have", ids = ids }, "GUILD") end
-    if IsInRaid() then Comm.Send({ op = "have", ids = ids }, "RAID")
-    elseif IsInGroup() then Comm.Send({ op = "have", ids = ids }, "PARTY") end
+    if inBattleground() then
+        if Comm.Enabled("bg") then Comm.Send({ op = "have", ch = "bg", ids = ids }, "INSTANCE_CHAT") end
+        return
+    end
+    if onlyBG then return end
+    if Comm.Enabled("guild") and IsInGuild and IsInGuild() then Comm.Send({ op = "have", ch = "guild", ids = ids }, "GUILD") end
+    if Comm.Enabled("party") then
+        if IsInRaid() then Comm.Send({ op = "have", ch = "party", ids = ids }, "RAID")
+        elseif IsInGroup() then Comm.Send({ op = "have", ch = "party", ids = ids }, "PARTY") end
+    end
+    if Comm.Enabled("friends") then
+        for _, name in ipairs(onlineFriends()) do Comm.Send({ op = "have", ch = "friends", ids = ids }, "WHISPER", name) end
+    end
 end
 
 local recalcPending
@@ -81,14 +149,18 @@ local function isMe(sender)
 end
 
 function Comm.OnMessage(prefix, text, dist, sender)
-    if prefix ~= Comm.PREFIX or not enabled() or type(sender) ~= "string" or isMe(sender)
-        or ns.Store.Blocked(sender) then return end
+    if prefix ~= Comm.PREFIX or type(sender) ~= "string" or isMe(sender) or ns.Store.Blocked(sender) then return end
     local msg = Comm.Decode(text)
     if not msg or msg.v ~= Comm.PROTOCOL or type(msg.op) ~= "string" then
         ns.Log("comm", "unreadable message from %s", sender)
         return
     end
-    ns.Log("comm", "got %s from %s via %s", msg.op, sender, dist)
+    -- the box this message travels under: the channel decides, whispers say it themselves
+    local ch = DIST_CH[dist] or msg.ch
+    if DIST_CH[dist] and msg.ch ~= ch then ns.Log("comm", "%s: box %s doesn't match channel %s", sender, msg.ch, dist); return end
+    if not Comm.Enabled(ch) then ns.Log("comm", "%s from %s ignored: our %s box is off", msg.op, sender, tostring(ch)); return end
+    if not Comm.SenderFits(ch, sender, dist) then ns.Log("comm", "%s from %s ignored: not in our %s", msg.op, sender, ch); return end
+    ns.Log("comm", "got %s [%s] from %s via %s", msg.op, ch, sender, dist)
     local d = PvPScoreDB
     if msg.op == "have" and type(msg.ids) == "table" then
         local want = {}
@@ -96,7 +168,7 @@ function Comm.OnMessage(prefix, text, dist, sender)
             if i > HAVE_MAX or #want >= SEND_MAX then break end
             if type(id) == "string" and not d.matches[id] and not d.folded[id] then want[#want + 1] = id end
         end
-        if #want > 0 then Comm.Send({ op = "want", ids = want }, "WHISPER", sender) end
+        if #want > 0 then Comm.Send({ op = "want", ch = ch, ids = want }, "WHISPER", sender) end
     elseif msg.op == "want" and type(msg.ids) == "table" then
         for i, id in ipairs(msg.ids) do
             if i > SEND_MAX then break end
@@ -104,7 +176,7 @@ function Comm.OnMessage(prefix, text, dist, sender)
             if m then
                 local copy = {}
                 for _, f in ipairs(FIELDS) do copy[f] = m[f] end
-                Comm.Send({ op = "match", m = copy }, "WHISPER", sender)
+                Comm.Send({ op = "match", ch = ch, m = copy }, "WHISPER", sender)
             end
         end
     elseif msg.op == "match" and type(msg.m) == "table" then
@@ -120,4 +192,5 @@ if AceComm then
     Comm:RegisterComm(Comm.PREFIX, function(...) Comm.OnMessage(...) end)
 end
 
-ns:On("PLAYER_ENTERING_WORLD", function() C_Timer.After(10, Comm.Announce) end)
+ns:On("PLAYER_ENTERING_WORLD", function() C_Timer.After(10, function() Comm.Announce() end) end)
+ns:On("ID_MATCH", function() C_Timer.After(1, function() Comm.Announce(true) end) end) -- bg box: right after the end

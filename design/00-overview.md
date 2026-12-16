@@ -36,3 +36,8 @@ Shown in the tooltip (and the character and inspect windows), coloured like Gear
 | 15 | Objectives stay at 10% of the match score. |
 | 16 | Win rate rating weights each game by BG size: AV 2.0, AB and Darkspear 1.3, WSG 1.0. The % shown stays plain wins / games. |
 | 17 | Dev installs log everything (Log.lua) to the SavedVariables and chat, for debugging in game. |
+| 18 | Options window (AceConfig): tooltip on/off and style (short / wide), battleground panel, colour scheme, colour toggles, minimap button. **No option changes the algorithm.** |
+| 19 | Auto sync boxes: party, friends, guild, battleground. A box syncs only when **both sides** ticked it, and only with someone really in that group. |
+| 20 | Underdog / Carried are shown as a grey **?** after the score. |
+| 21 | Player browser (from WhatTheDamage's explorer): search, filters, sortable columns, recent matches. |
+| 22 | Tooltip draws nothing for players without data, leaves out unknown parts, and adds the line by itself when data arrives while hovering. |

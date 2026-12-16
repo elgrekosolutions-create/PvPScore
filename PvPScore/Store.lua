@@ -238,7 +238,6 @@ ns:On("ID_LOADED", function()
     d.disputes = d.disputes or {} -- shared versions replaced by our own record (audit, last 50)
     for _, m in pairs(d.matches) do m.gk = m.gk or R.GroupKey(m) end
     d.players = d.players or {}
-    if d.share == nil then d.share = true end
     importDevSeed(d)
     ns.devSeed = nil
     St.Recalc()

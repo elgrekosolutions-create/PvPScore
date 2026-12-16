@@ -1,0 +1,236 @@
+-- Browser: every player PvPScore knows. Search, filter, sortable columns (Blizzard ScrollBox),
+-- details of the selected player with their recent matches. Built from WhatTheDamage's Explorer.
+-- Reads stored data only (no secret values), so it is safe in and out of combat.
+local _, ns = ...
+local R = ns.Rating
+
+local B = {}
+ns.Browser = B
+
+B.FILTERS = {
+    { id = "all", label = "Everyone" },
+    { id = "stats", label = "With Statistics" },
+    { id = "rated", label = "Rated in BGs" },
+    { id = "mine", label = "In my battlegrounds" },
+}
+B.COLS = {
+    { id = "name", label = "Player", width = 200 },
+    { id = "class", label = "Class", width = 90 },
+    { id = "final", label = "Score", width = 60, num = true },
+    { id = "pct", label = "Win %", width = 60, num = true },
+    { id = "team", label = "Win rate", width = 65, num = true },
+    { id = "perf", label = "Perf.", width = 60, num = true },
+    { id = "tier", label = "Tier", width = 40 },
+    { id = "games", label = "BGs", width = 50, num = true },
+    { id = "pn", label = "Rated", width = 50, num = true },
+    { id = "last", label = "Last seen", width = 90, num = true },
+}
+local TIER_ORDER = { S = 6, A = 5, B = 4, C = 3, D = 2, E = 1 }
+
+local function myPlayers()
+    local set = {}
+    for _, m in pairs(PvPScoreDB.matches) do
+        if m.src == "self" or m.src == "psh" then for _, p in ipairs(m.players) do set[p.key] = true end end
+    end
+    return set
+end
+
+--- Rows for the table (pure data: tested offline).
+function B.Rows(search, filter, sortCol, desc)
+    local rows, mine = {}, filter == "mine" and myPlayers() or nil
+    local q = search and search ~= "" and search:lower() or nil
+    for key, r in pairs(PvPScoreDB.players) do
+        local keep = ns.Display.HasData(r)
+        if keep and q and not key:lower():find(q, 1, true) then keep = false end
+        if keep and filter == "stats" and not r.verified then keep = false end
+        if keep and filter == "rated" and (r.pn or 0) == 0 then keep = false end
+        if keep and mine and not mine[key] then keep = false end
+        if keep then rows[#rows + 1] = { key = key, r = r } end
+    end
+    sortCol = sortCol or "final"
+    local function val(row)
+        if sortCol == "name" then return row.key:lower() end
+        if sortCol == "class" then return row.r.class or "" end
+        if sortCol == "tier" then return TIER_ORDER[row.r.tier or ""] or 0 end
+        return row.r[sortCol] or -1
+    end
+    table.sort(rows, function(a, b)
+        local x, y = val(a), val(b)
+        if x == y then return a.key < b.key end
+        if desc then return x > y end
+        return x < y
+    end)
+    return rows
+end
+
+--- The player's stored matches, newest first: { t, name, won, score, def }
+function B.History(key, max)
+    local out = {}
+    for _, m in pairs(PvPScoreDB.matches) do
+        for _, p in ipairs(m.players) do
+            if p.key == key then
+                local sc = R.MatchScores(m)[key]
+                out[#out + 1] = { t = m.t or 0, name = m.name or tostring(m.map), won = m.winner and (m.winner == p.team),
+                    score = sc and sc.s, def = sc and sc.def, src = m.src, disputed = m.disputed }
+                break
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a.t > b.t end)
+    while #out > (max or 10) do table.remove(out) end
+    return out
+end
+
+local function ago(t)
+    if not t then return "" end
+    local d = time() - t
+    if d < 3600 then return string.format("%d min", d / 60) end
+    if d < 86400 then return string.format("%d h", d / 3600) end
+    return string.format("%d d", d / 86400)
+end
+
+local function classColor(class)
+    local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    return c and string.format("ff%02x%02x%02x", c.r * 255, c.g * 255, c.b * 255) or "ffffffff"
+end
+
+function B:Build()
+    if self.frame then return self.frame end
+    local f = CreateFrame("Frame", "PvPScoreBrowser", UIParent, "BasicFrameTemplateWithInset")
+    f:SetSize(860, 540)
+    f:SetFrameStrata("DIALOG")
+    f:SetToplevel(true)
+    local bg = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+    bg:SetPoint("TOPLEFT", 4, -24); bg:SetPoint("BOTTOMRIGHT", -4, 4)
+    bg:SetColorTexture(0.05, 0.05, 0.07, 0.96)
+    local pos = ns.db.browser
+    f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton"); f:SetClampedToScreen(true)
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", function(s)
+        s:StopMovingOrSizing()
+        local p, _, _, x, y = s:GetPoint()
+        pos.point, pos.x, pos.y = p, x, y
+    end)
+    f:SetPoint(pos.point, UIParent, pos.point, pos.x, pos.y)
+    f.TitleText:SetText("PvPScore - Players")
+    tinsert(UISpecialFrames, f:GetName())
+    self.frame, self.filter, self.sortCol, self.sortDesc = f, "all", "final", true
+
+    local search = CreateFrame("EditBox", nil, f, "SearchBoxTemplate")
+    search:SetSize(200, 20)
+    search:SetPoint("TOPLEFT", 16, -32)
+    search:HookScript("OnTextChanged", function(eb)
+        local token = {}
+        B.token = token
+        C_Timer.After(0.25, function() if B.token == token then B.search = eb:GetText(); B:Refresh() end end)
+    end)
+
+    local dd = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
+    dd:SetWidth(180)
+    dd:SetPoint("LEFT", search, "RIGHT", 14, 0)
+    dd:SetupMenu(function(_, root)
+        for _, fl in ipairs(B.FILTERS) do
+            root:CreateRadio(fl.label, function() return B.filter == fl.id end, function() B.filter = fl.id; B:Refresh() end)
+        end
+    end)
+    self.count = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    self.count:SetPoint("LEFT", dd, "RIGHT", 12, 0)
+
+    local x = 16
+    for _, col in ipairs(B.COLS) do
+        local h = CreateFrame("Button", nil, f)
+        h:SetSize(col.width, 18)
+        h:SetPoint("TOPLEFT", x, -60)
+        local t = h:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+        t:SetAllPoints(); t:SetJustifyH(col.num and "RIGHT" or "LEFT"); t:SetText(col.label)
+        h:SetScript("OnClick", function()
+            if B.sortCol == col.id then B.sortDesc = not B.sortDesc
+            else B.sortCol, B.sortDesc = col.id, col.num and true or false end
+            B:Refresh()
+        end)
+        x = x + col.width + 6
+    end
+
+    local tbg = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+    tbg:SetPoint("TOPLEFT", 12, -78); tbg:SetPoint("BOTTOMRIGHT", -28, 150)
+    tbg:SetColorTexture(0, 0, 0, 0.6)
+    local box = CreateFrame("Frame", nil, f, "WowScrollBoxList")
+    box:SetPoint("TOPLEFT", 14, -80); box:SetPoint("BOTTOMRIGHT", -30, 152)
+    local bar = CreateFrame("EventFrame", nil, f, "MinimalScrollBar")
+    bar:SetPoint("TOPLEFT", box, "TOPRIGHT", 6, 0); bar:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", 6, 0)
+    local view = CreateScrollBoxListLinearView()
+    view:SetElementExtent(18)
+    view:SetElementInitializer("Button", function(row, data) B:InitRow(row, data) end)
+    ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, view)
+    self.box = box
+
+    local d = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    d:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 2, -10); d:SetPoint("RIGHT", f, "RIGHT", -16, 0)
+    d:SetJustifyH("LEFT"); d:SetJustifyV("TOP"); d:SetHeight(130)
+    d:SetText("Click a player for details.")
+    self.detail = d
+
+    local opt = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    opt:SetSize(80, 22); opt:SetText("Options"); opt:SetPoint("BOTTOMRIGHT", -12, 10)
+    opt:SetScript("OnClick", function() ns.Options:Open() end)
+    f:HookScript("OnShow", function() B:Refresh() end)
+    f:Hide()
+    return f
+end
+
+function B:InitRow(row, data)
+    if not row.cells then
+        row.cells = {}
+        local x = 2
+        for i, col in ipairs(B.COLS) do
+            local fs = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+            fs:SetPoint("LEFT", x, 0); fs:SetWidth(col.width); fs:SetJustifyH(col.num and "RIGHT" or "LEFT")
+            fs:SetWordWrap(false)
+            row.cells[i] = fs
+            x = x + col.width + 6
+        end
+        local hl = row:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints(); hl:SetColorTexture(1, 1, 1, 0.08)
+        row:SetScript("OnClick", function(s) B:Select(s.data) end)
+    end
+    row.data = data
+    local r = data.r
+    local function num(v) return v and string.format("%d", v + 0.5) or "" end
+    local vals = {
+        name = string.format("|c%s%s|r", classColor(r.class), data.key),
+        class = r.class and (r.class:sub(1, 1) .. r.class:sub(2):lower()) or "",
+        final = ns.Display.ScoreText(r),
+        pct = r.pct and string.format("%d%%", r.pct * 100 + 0.5) or "",
+        team = (r.games or 0) > 0 and R.Colored(r.team) or "",
+        perf = (r.pn or 0) > 0 and R.Colored(r.perf) or "",
+        tier = r.tier and string.format("|c%s%s|r", R.Hex(R.Color(r.perf)), r.tier) or "",
+        games = num(r.games), pn = num(r.pn), last = ago(r.last),
+    }
+    for i, col in ipairs(B.COLS) do row.cells[i]:SetText(vals[col.id] or "") end
+end
+
+function B:Select(data)
+    if not data then return end
+    local lines = { string.format("|cffffd100%s|r  %s", data.key, ns.Display.Line(data.r) or ""), ns.Display.Details(data.r), "" }
+    for _, h in ipairs(B.History(data.key, 8)) do
+        lines[#lines + 1] = string.format("%s  %-18s %s  score %s%s%s", date("%d %b %H:%M", h.t), h.name,
+            h.won == nil and "?" or (h.won and "|cff33ff66won|r" or "|cffff5544lost|r"),
+            h.score and string.format("%+.2f", h.score) or "-", h.def and "  defender" or "",
+            (h.src ~= "self" and h.src ~= "psh") and ("  |cff888888from " .. tostring(h.src) .. "|r") or "")
+    end
+    self.detail:SetText(table.concat(lines, "\n"))
+end
+
+function B:Refresh()
+    if not (self.frame and self.frame:IsShown()) then return end
+    local rows = B.Rows(self.search, self.filter, self.sortCol, self.sortDesc)
+    self.box:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants.RetainScrollPosition)
+    self.count:SetText(string.format("%d players", #rows))
+end
+
+function B:Toggle()
+    local f = self:Build()
+    f:SetShown(not f:IsShown())
+end
+
+ns:On("ID_UPDATED", function() if B.frame and B.frame:IsShown() then B:Refresh() end end)

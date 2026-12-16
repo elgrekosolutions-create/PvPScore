@@ -5,6 +5,7 @@
 ## Author: elgrekosolutions-create
 ## SavedVariables: PvPScoreDB
 ## SavedVariablesPerCharacter: PvPScoreCharDB
+## IconTexture: Interface\Icons\Achievement_BG_winWSG
 
 Libs\embeds.xml
 Core.lua
@@ -12,9 +13,14 @@ Build.lua
 Util\Secret.lua
 Log.lua
 Rating.lua
+Config.lua
 Store.lua
 Stats.lua
 Match.lua
 Comm.lua
 Display.lua
+BGFrame.lua
+Browser.lua
+Options.lua
+Minimap.lua
 Slash.lua

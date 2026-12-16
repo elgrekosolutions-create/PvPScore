@@ -1,35 +1,62 @@
 -- Display: the score where GearScore put its number.
--- Tooltip, one line:  PvPScore: 1803 - 66% - B   (score / win rate % / performance tier, each in its ladder colour)
--- Character and inspect windows: label bottom-left of the model. Positions to be confirmed in game.
+-- Tooltip, "short" (default):  PvPScore: 1803 - 66% - B      score / win rate % / performance tier
+--          "wide":             PvPScore: 1803
+--                              Win rate 2219 *  Performance 2420  (34 BGs, 10 rated)
+-- A "?" follows the score when win rate and performance disagree a lot (see Rating.Tag).
+-- Nothing is drawn for players without data; parts that aren't known yet are left out.
+-- When data arrives while the tooltip is still open, the line is added on the spot.
 local _, ns = ...
 local S, R = ns.Secret, ns.Rating
 
 local D = {}
 ns.Display = D
 
-local function colored(v, text)
+local function opt(k1, k2) local t = ns.db and ns.db[k1]; return t and t[k2] end
+
+local function colored(v, text, on)
+    if on == false then return text end
     return string.format("|c%s%s|r", R.Hex(R.Color(v)), text)
 end
 
-D.TAGS = { underdog = "|cffffaa33Underdog|r", carried = "|cffff66aaCarried|r" }
+local QUESTION = "|cffaaaaaa?|r"
 
-function D.ScoreText(r) return R.Colored(r.final) end
+function D.ScoreText(r) return R.Colored(r.final) .. (r.tag and (" " .. QUESTION) or "") end
 
---- "1803 - 66% - B" (+ tag)
+--- short form: "1803 - 66% - B"; missing parts are left out. nil when there is nothing to show.
 function D.Line(r)
-    local parts = { R.Colored(r.final) }
-    parts[#parts + 1] = r.pct and colored(r.team, string.format("%d%%", math.floor(r.pct * 100 + 0.5))) or "|cff888888--%|r"
-    parts[#parts + 1] = r.tier and colored(r.perf, r.tier) or "|cff888888-|r"
-    local s = table.concat(parts, " - ")
-    if r.tag then s = s .. "  " .. D.TAGS[r.tag] end
-    return s
+    if not r then return nil end
+    local parts = { D.ScoreText(r) }
+    if r.pct then
+        parts[#parts + 1] = colored(r.team, string.format("%d%%", math.floor(r.pct * 100 + 0.5)), opt("colors", "winrate"))
+    end
+    if r.tier then parts[#parts + 1] = colored(r.perf, r.tier, opt("colors", "tier")) end
+    return table.concat(parts, " - ")
 end
 
---- Longer form for /pvps
+--- wide form: two lines
+function D.WideLines(r)
+    if not r then return nil end
+    local c = R.SPLIT
+    local split = {}
+    if (r.games or 0) > 0 then
+        split[#split + 1] = string.format("|c%sWin rate|r %s%s", c.team, R.Colored(r.team), r.verified and " |cff66ccff*|r" or "")
+    end
+    if (r.pn or 0) > 0 then split[#split + 1] = string.format("|c%sPerformance|r %s", c.perf, R.Colored(r.perf)) end
+    split[#split + 1] = string.format("|c%s(%d BGs, %d rated)|r", c.label, r.games or 0, r.pn or 0)
+    return "PvPScore: " .. D.ScoreText(r), table.concat(split, "  ")
+end
+
+--- Longer form for /pvps and the browser
 function D.Details(r)
-    return string.format("win rate %s (%d/%d%s), performance %s (%d rated%s)", R.Colored(r.team), r.wins or 0, r.games or 0,
-        r.verified and ", from Statistics" or "", R.Colored(r.perf), r.pn or 0,
-        (r.defs or 0) > 0 and string.format(", defender in %d", r.defs) or "")
+    return string.format("win rate %s (%d/%d%s), performance %s (%d rated%s)%s", R.Colored(r.team), r.wins or 0,
+        r.games or 0, r.verified and ", from Statistics" or "", R.Colored(r.perf), r.pn or 0,
+        (r.defs or 0) > 0 and string.format(", defender in %d", r.defs) or "",
+        r.tag and "  ? win rate and performance disagree" or "")
+end
+
+--- Has anything worth drawing?
+function D.HasData(r)
+    return r ~= nil and ((r.games or 0) > 0 or (r.pn or 0) > 0)
 end
 
 -- Who is this tooltip about? unit first, then the tooltip data's GUID.
@@ -54,24 +81,32 @@ function D.Resolve(tt, data)
     return key, unit, guid, key and "ok" or "no name (secret or missing)"
 end
 
-local shownFor -- tooltip already has our line for this key (both hooks may fire)
+local shownFor      -- key whose line is already on the tooltip (both hooks may fire)
+local hover         -- { key, unit } of the player the open tooltip is about, for late data
+
+function D.AddTo(tt, r)
+    if (opt("tooltip", "mode") or "short") == "wide" then
+        local a, b = D.WideLines(r)
+        tt:AddLine(a)
+        tt:AddLine(b)
+    else
+        tt:AddLine("PvPScore: " .. D.Line(r))
+    end
+    tt:Show()
+end
 
 function D.OnTooltip(tt, data, via)
-    if tt ~= GameTooltip then return end
+    if tt ~= GameTooltip or opt("tooltip", "enabled") == false then return end
     local key, unit, guid, why = D.Resolve(tt, data)
     if why == "not a player" then return end
     local r = key and ns.Store.Get(key)
-    ns.Log("tooltip", "%s unit=%s guid=%s key=%s -> %s", via, unit, guid, key, r and "score" or why == "ok" and "no data" or why)
-    if not key or shownFor == key then return end
-    if r then
-        tt:AddLine("PvPScore: " .. D.Line(r))
-    elseif ns.devInstall then
-        tt:AddLine("|cff888888PvPScore: no data yet|r")
-    else
-        return
-    end
+    local has = D.HasData(r)
+    ns.Log("tooltip", "%s unit=%s guid=%s key=%s -> %s", via, unit, guid, key, has and "score" or why == "ok" and "no data" or why)
+    if not key then return end
+    hover = { key = key, unit = unit }
+    if not has or shownFor == key then return end
     shownFor = key
-    tt:Show()
+    D.AddTo(tt, r)
 end
 
 local hooked = {}
@@ -85,8 +120,7 @@ local function hook()
         ns.Log("load", "tooltip post-call hook %s", ok and "installed" or ("FAILED " .. tostring(err)))
     end
     if GameTooltip and GameTooltip.HookScript and not hooked.clear then
-        hooked.clear = pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipCleared", function() shownFor = nil end)
-        -- older hook, still present on some clients; harmless when it never fires
+        hooked.clear = pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipCleared", function() shownFor, hover = nil, nil end)
         if GameTooltip.HasScript and GameTooltip:HasScript("OnTooltipSetUnit") then
             GameTooltip:HookScript("OnTooltipSetUnit", function(tt) pcall(D.OnTooltip, tt, nil, "setunit") end)
             ns.Log("load", "OnTooltipSetUnit hook installed too")
@@ -95,14 +129,15 @@ local function hook()
 end
 hook()
 
--- refresh an open tooltip when its player's data arrives
-ns:On("ID_UPDATED", function(key)
-    if not GameTooltip:IsShown() then return end
-    local k, unit = D.Resolve(GameTooltip)
-    if unit and (key == nil or k == key) then
-        shownFor = nil
-        GameTooltip:SetUnit(unit)
-    end
+-- data for the hovered player arrived while the tooltip is open: add the line now (no re-hover needed)
+ns:On("ID_UPDATED", function()
+    if not hover or shownFor == hover.key or not GameTooltip:IsShown() then return end
+    if opt("tooltip", "enabled") == false then return end
+    local r = ns.Store.Get(hover.key)
+    if not D.HasData(r) then return end
+    ns.Log("tooltip", "late data for %s, line added", hover.key)
+    shownFor = hover.key
+    D.AddTo(GameTooltip, r)
 end)
 
 -- Character / inspect window text, bottom-left of the model like GearScore.
@@ -117,7 +152,7 @@ local function setLabel(fs, unit)
     if not fs then return end
     local key = unit and S.Bool(UnitIsPlayer(unit)) and ns.Util.FullName(unit)
     local r = key and ns.Store.Get(key)
-    fs:SetText(r and ("PvPScore\n" .. D.Line(r)) or "")
+    fs:SetText(D.HasData(r) and ("PvPScore\n" .. D.Line(r)) or "")
     ns.Log("ui", "label %s key=%s -> %s", unit, key, r and "score" or "none")
 end
 
@@ -131,6 +166,7 @@ ns:On("ID_LOADED", function()
     ns.Log("load", "character label %s", charLabel and "created" or "NOT created (no PaperDollFrame)")
 end)
 ns:On("ID_UPDATED", function() if charLabel and charLabel:IsVisible() then setLabel(charLabel, "player") end end)
+ns:On("ID_CONFIG_CHANGED", function() if charLabel and charLabel:IsVisible() then setLabel(charLabel, "player") end end)
 
 ns:On("ADDON_LOADED", function(name)
     if name ~= "Blizzard_InspectUI" or inspectLabel then return end

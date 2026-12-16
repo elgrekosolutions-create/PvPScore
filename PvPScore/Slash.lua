@@ -4,7 +4,7 @@
 --   info             counts: players, matches, folded, peers
 --   log [n]          last n log lines (default 20)
 --   debug on|off|<category>   echo log lines to chat (dev installs)
---   share on|off     share battleground results with guild / party
+--   options          options window          browse   player browser
 --   sync             announce your matches to guild / party now
 local _, ns = ...
 
@@ -32,8 +32,11 @@ SlashCmdList.PVPSCORE = function(msg) -- luacheck: ignore 122
         for _ in pairs(d.players) do n = n + 1 end
         for _ in pairs(d.folded) do f = f + 1 end
         for _ in pairs(d.stats) do p = p + 1 end
-        say("%d players, %d with Statistics, %d matches stored, %d folded. Sharing %s. Build %s%s.", n, p,
-            ns.Store.MatchCount(), f, d.share and "on" or "off", tostring(ns.build), ns.devInstall and " (dev)" or "")
+        local on = {}
+        for _, ch in ipairs(ns.Comm.CHANNELS) do if ns.db.sync[ch] then on[#on + 1] = ch end end
+        say("%d players, %d with Statistics, %d matches stored, %d folded. Auto sync: %s. Build %s%s.", n, p,
+            ns.Store.MatchCount(), f, #on > 0 and table.concat(on, ", ") or "off", tostring(ns.build),
+            ns.devInstall and " (dev)" or "")
     elseif cmd == "log" then
         local n = tonumber(arg) or 20
         local log = d.log or {}
@@ -52,9 +55,10 @@ SlashCmdList.PVPSCORE = function(msg) -- luacheck: ignore 122
             ns.LogEcho(cat, on)
             say("debug echo %s: %s.", cat, on and "on" or "off")
         end
-    elseif cmd == "share" then
-        d.share = arg:lower() ~= "off"
-        say("sharing %s.", d.share and "on" or "off")
+    elseif cmd == "options" or cmd == "config" or cmd == "opt" then
+        ns.Options:Open()
+    elseif cmd == "browse" or cmd == "players" or cmd == "ui" then
+        ns.Browser:Toggle()
     elseif cmd == "sync" then
         ns.Comm.Announce()
         say("announced your recent matches.")

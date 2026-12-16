@@ -157,42 +157,59 @@ do
     check(me.final > before and me.pn == 1, "bg: my score rose after a good win")
     check(ns.Store.Get("P7-X") and ns.Store.Get("P7-X").team < 1500, "bg: losers below 1500")
     check(#M.errors == 0, "bg: no errors (secret skipped)")
+    for _, e in ipairs(M.errors) do print("    ERR " .. tostring(e)) end
     M.fire("PVP_MATCH_COMPLETE", 1, 900)
     M.advance(7)
     check(ns.Store.MatchCount() == 1, "bg: no double count")
 
-    -- sharing: leave the BG, announce, a friend asks for it, we send it
+    -- auto sync: leave the BG, announce to guild (guild box on by default)
     IsInInstance = function() return false, "none" end
+    C_FriendList = { GetFriendInfo = function(n) return n:find("^Friend") and { name = n } or nil end,
+        GetNumFriends = function() return 1 end, GetFriendInfoByIndex = function() return { name = "Friend-A", connected = true } end }
+    ns.db.sync.friends = true
     M.comm.sent = {}
     ns.Comm.Announce()
     M.advance(0.1)
-    local have = M.comm.sent[1]
-    check(have and have.dist == "GUILD" and ns.Comm.Decode(have.text).op == "have", "share: announce to guild")
+    local dists = {}
+    for _, s in ipairs(M.comm.sent) do dists[s.dist] = ns.Comm.Decode(s.text) end
+    check(dists.GUILD and dists.GUILD.op == "have" and dists.GUILD.ch == "guild", "sync: announce to guild with its box")
+    check(dists.WHISPER and dists.WHISPER.ch == "friends", "sync: announce to online friends")
     local id = next(PvPScoreDB.matches)
     M.comm.sent = {}
-    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "want", ids = { id } }), "WHISPER", "Friend-A")
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "want", ch = "friends", ids = { id } }), "WHISPER", "Friend-A")
     M.advance(0.1)
     local sent = M.comm.sent[1]
     local msg = sent and ns.Comm.Decode(sent.text)
-    check(msg and msg.op == "match" and sent.target == "Friend-A" and #msg.m.players == 10, "share: match sent on request")
+    check(msg and msg.op == "match" and msg.ch == "friends" and sent.target == "Friend-A" and #msg.m.players == 10,
+        "sync: match sent on request under the same box")
 
-    -- a friend sends a new match: stored with its source and recomputed
+    -- a box the receiver didn't tick is ignored; a sender outside the group is ignored
+    ns.db.sync.party = false
     M.comm.sent = {}
-    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "have", ids = { "other:1", id } }), "GUILD", "Friend-B")
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "have", ch = "party", ids = { "x:1" } }), "PARTY", "Friend-A")
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "have", ch = "friends", ids = { "x:2" } }), "WHISPER", "Stranger-Z")
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "have", ch = "party", ids = { "x:3" } }), "GUILD", "Friend-A")
+    M.advance(0.1)
+    check(#M.comm.sent == 0, "sync: unticked box, non-friend and mismatched box all ignored")
+
+    -- a friend has a match we lack
+    M.comm.sent = {}
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "have", ch = "guild", ids = { "other:1", id } }), "GUILD", "Friend-B")
     M.advance(0.1)
     local want = M.comm.sent[1] and ns.Comm.Decode(M.comm.sent[1].text)
-    check(want and want.op == "want" and #want.ids == 1 and want.ids[1] == "other:1", "share: asks only for missing ids")
+    check(want and want.op == "want" and want.ch == "guild" and #want.ids == 1 and want.ids[1] == "other:1",
+        "sync: asks only for missing ids")
     local new = { t = time() - 100, map = 1, dur = 900, winner = 0, players = join(team(0, 5, 900, 0, "n"), team(1, 5, 500, 0, "o")) }
     new.players[2].key = "Friend-B" -- the sender played in it
-    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", m = new }), "WHISPER", "Friend-B")
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", ch = "friends", m = new }), "WHISPER", "Friend-B")
     M.advance(3)
-    check(ns.Store.MatchCount() == 2 and ns.Store.Get("n1") and ns.Store.Get("n1").team > 1500, "share: received match counted")
-    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", m = new }), "WHISPER", "Friend-C")
-    check(ns.Store.MatchCount() == 2, "share: same match from a second friend counted once")
+    check(ns.Store.MatchCount() == 2 and ns.Store.Get("n1") and ns.Store.Get("n1").team > 1500, "sync: received match counted")
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", ch = "friends", m = new }), "WHISPER", "Friend-C")
+    check(ns.Store.MatchCount() == 2, "sync: same match from a second friend counted once")
     local bad = { t = time(), players = { { key = "z", team = 5 }, { key = "y", team = 0 } } }
-    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", m = bad }), "WHISPER", "Friend-D")
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", ch = "friends", m = bad }), "WHISPER", "Friend-D")
     M.deliver(ns.Comm.PREFIX, "garbage", "WHISPER", "Friend-D")
-    check(ns.Store.MatchCount() == 2 and #M.errors == 0, "share: bad data rejected without errors")
+    check(ns.Store.MatchCount() == 2 and #M.errors == 0, "sync: bad data rejected without errors")
 
     -- compaction leaves a summary in place of erased matches
     local score = ns.Store.Get("n1").final
@@ -200,7 +217,7 @@ do
     ns.Store.Recalc()
     check(ns.Store.MatchCount() == 0 and PvPScoreDB.summaries.n1 and near(ns.Store.Get("n1").final, score, 0.01),
         "compact: summaries replace matches, same score")
-    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", m = new }), "WHISPER", "Friend-E")
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", ch = "friends", m = new }), "WHISPER", "Friend-E")
     check(ns.Store.MatchCount() == 0, "compact: folded match can't be re-added")
 end
 
@@ -298,15 +315,67 @@ do
     check(hookFn ~= nil, "tooltip: post-call hook installed")
     if hookFn then hookFn(GameTooltip, { guid = "Player-1-0002" }) end
     local line = lines[1] or ""
-    check(line:find("^PvPScore: ") and line:find("66%%") and select(2, line:gsub(" %- ", "")) == 2,
-        "tooltip: one line 'score - win% - tier'")
+    check(line:find("^PvPScore: ") and line:find("66%%") and select(2, line:gsub(" %- ", "")) == 1,
+        "tooltip: one line, missing tier left out")
     check(#lines == 1, "tooltip: only one line")
+
+    -- a player with no data: nothing drawn; their data arrives while hovering: line added, no re-hover
+    lines = {}
+    GameTooltip.IsShown = function() return true end
+    M.unit("mouseover", { name = "Cid", guid = "Player-1-0003", isPlayer = true })
+    UnitFullName = function(u) if u == "mouseover" then return "Cid", "Moon" end return "Me", "Surname" end
+    GameTooltip.GetUnit = function() return "Cid", "mouseover" end
+    GameTooltip:GetScript("OnTooltipCleared")(GameTooltip)
+    hookFn(GameTooltip, { guid = "Player-1-0003" })
+    check(#lines == 0, "tooltip: nothing drawn without data")
+    ns.Store.SetStats("Cid-Moon", 30, 40)
+    check(#lines == 1 and lines[1]:find("75%%"), "tooltip: late data added while hovering")
+    ns.db.tooltip.mode = "wide"
+    lines = {}
+    GameTooltip:GetScript("OnTooltipCleared")(GameTooltip)
+    hookFn(GameTooltip, { guid = "Player-1-0003" })
+    check(#lines == 2 and lines[2]:find("Win rate"), "tooltip: wide mode draws two lines")
     local found
     for _, l in ipairs(PvPScoreDB.log) do if l:find("%[tooltip%]") and l:find("Bob%-Smith") then found = true end end
     check(found, "log: tooltip lookup logged to SavedVariables")
     ns.OnError("boom")
     check(PvPScoreDB.log[#PvPScoreDB.log]:find("%[error%] boom"), "log: errors captured")
     TooltipDataProcessor = nil
+end
+
+do -- options table, browser rows, bg panel, question mark
+    local M, ns = setup()
+    local t = ns.Options:Table()
+    check(t.args.general and t.args.sync and t.args.sync.args.party and t.args.sync.args.bg, "options: general + sync tabs")
+    local function walk(g, found)
+        for _, a in pairs(g.args or {}) do
+            if a.type == "range" then found.range = true end
+            if a.args then walk(a, found) end
+        end
+        return found
+    end
+    check(not walk(t, {}).range, "options: no algorithm sliders")
+    t.args.sync.args.bg.set(nil, true)
+    check(ns.db.sync.bg == true, "options: sync box writes the setting")
+
+    PvPScoreDB.stats["Ann-A"] = { w = 8, g = 10, t = 1 }
+    PvPScoreDB.stats["Bob-B"] = { w = 2, g = 10, t = 1 }
+    ns.Store.Recalc()
+    local rows = ns.Browser.Rows("", "all", "final", true)
+    check(#rows >= 2 and rows[1].r.final >= rows[#rows].r.final, "browser: rows sorted by score")
+    check(#ns.Browser.Rows("ann", "all") == 1, "browser: search")
+    check(#ns.Browser.Rows("", "stats") >= 2, "browser: Statistics filter")
+
+    local board = { { name = "Ann-A", faction = 1 }, { name = "Bob-B", faction = 0 }, { name = "New-N", faction = 0 } }
+    GetNumBattlefieldScores = function() return #board end
+    C_PvP = { GetScoreInfo = function(i) return board[i] end }
+    local teams = ns.BGFrame.Summary()
+    check(teams[1].known == 1 and teams[0].known == 1 and teams[0].n == 2, "bg panel: team summary")
+    check(ns.BGFrame.Text(teams):find("avg"), "bg panel: text")
+
+    local r = { final = 1500, team = 1100, perf = 1900, pct = 0.4, tier = "B", games = 10, pn = 5, tag = "underdog" }
+    check(ns.Display.Line(r):find("%?") and not ns.Display.Line(r):find("Underdog"), "tags: shown as a question mark")
+    check(#M.errors == 0, "ui: no errors")
 end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

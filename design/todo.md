@@ -1,9 +1,10 @@
 # TODO
-- [ ] **Tooltip shows nothing on allies** (2026-12-16): Statistics were read for 7 nearby players, so the data is there;
-      the tooltip path fails. Next: `/reload`, hover an ally, then `tools\bin\lua5.1.exe tools\log.lua 80` or `/pvps log`.
+- [ ] **Tooltip on allies** (2026-12-16): read the log after hovering (`tools\bin\lua5.1.exe tools\log.lua 80 tooltip`).
+- [ ] In game: options window, browser, minimap button, battleground panel position.
+- [ ] In game: battleground box: does INSTANCE_CHAT addon messaging work right after a match on Forever?
+- [ ] Per-row scores on the Blizzard scoreboard (needs the row frame structure: /fstack on the scoreboard).
 - [ ] In game: character and inspect window labels.
-- [ ] In game: play a BG; at the end check "match recorded"; check `/pvps info`.
 - [ ] Record AV objective column names the first time we play it.
-- [ ] Two addon users in a guild: check have/want/match round trip.
-- [ ] `/pvps trust` command (strikes, blocked peers, disputes).
+- [ ] Two addon users: check the have/want/match round trip per box.
+- [ ] `/pvps trust` or a browser tab for strikes, blocked peers, disputes.
 - [ ] Decide: single-source shared matches at half weight?
