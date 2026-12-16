@@ -25,7 +25,9 @@ end
 --- later = true (scanner reads): batch the recompute instead of doing it per player
 function St.SetStats(key, wins, games, bg, later)
     if not key or not games then return end
-    db().stats[key] = { w = math.min(wins or 0, games), g = games, t = time(), bg = bg and next(bg) and bg or nil }
+    local old = db().stats[key]
+    db().stats[key] = { w = math.min(wins or 0, games), g = games, t = time(), bg = bg and next(bg) and bg or nil,
+        class = old and old.class or nil }
     if later then St.RecalcSoon() else St.Recalc() end
 end
 
@@ -35,6 +37,16 @@ function St.RecalcSoon()
     if soon then return end
     soon = true
     C_Timer.After(St.BATCH, function() soon = false; St.Recalc() end)
+end
+
+--- Remembers a player's class (English token, e.g. "HUNTER") so players known only from Statistics get class colours.
+function St.SetClass(key, class)
+    local st = key and db().stats[key]
+    if st and type(class) == "string" and #class <= 20 and st.class ~= class then
+        st.class = class
+        local r = St.Get(key)
+        if r and not r.class then r.class = class end
+    end
 end
 
 function St.MatchCount()

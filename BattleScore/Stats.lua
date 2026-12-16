@@ -73,7 +73,10 @@ function Stats.Request(unit, why)
     if not S.Bool(UnitIsPlayer(unit)) or S.Bool(UnitIsUnit(unit, "player")) then return end
     local key = ns.Util.FullName(unit)
     if not key then ns.Log("stats", "%s %s: name unreadable", why, unit); return end
+    local _, class = UnitClass(unit)
+    class = S.Str(class)
     local st = BattleScoreDB.stats[key]
+    if st and class and st.class ~= class then ns.Store.SetClass(key, class) end
     if st and st.bg and time() - (st.t or 0) < REFRESH then return end
     local now = GetTime()
     if pending and now - pending.t < TIMEOUT then
@@ -84,7 +87,7 @@ function Stats.Request(unit, why)
     if comparisonBusy() then ns.Log("stats", "%s: achievement window open, skipped", key); return end
     if CanInspect and not S.Bool(CanInspect(unit)) then ns.Log("stats", "%s %s: out of inspect range", why, key); return end
     local guid = S.Str(UnitGUID(unit))
-    pending, lastRequest = { key = key, guid = guid, t = now, unit = unit, why = why }, now
+    pending, lastRequest = { key = key, guid = guid, t = now, unit = unit, why = why, class = class }, now
     if ClearAchievementComparisonUnit then ClearAchievementComparisonUnit() end
     local ok, err = S.Call(SetAchievementComparisonUnit, unit)
     ns.Log("stats", "%s: requested Statistics for %s (%s)%s", why, key, unit, ok and "" or (" FAILED " .. tostring(err)))
@@ -103,6 +106,7 @@ ns:On("INSPECT_ACHIEVEMENT_READY", function(guid)
     local played, won, bg = Stats.ReadWith(GetComparisonStatistic)
     if ClearAchievementComparisonUnit then ClearAchievementComparisonUnit() end
     store(p.key, played, won, bg, "compared", p.why == "scan")
+    ns.Store.SetClass(p.key, p.class)
 end)
 
 ns:On("UPDATE_MOUSEOVER_UNIT", function() Stats.Request("mouseover", "mouseover") end)

@@ -63,6 +63,7 @@ function Scan.Step()
                 local s = Scan.seen[key]
                 if not s then s = {}; Scan.seen[key] = s end
                 s.t, s.class, s.unit = time(), S.Str(class), u
+                if s.class then ns.Store.SetClass(key, s.class) end
                 if not ask and not fresh(key) and now - (tried[key] or -1e9) >= Scan.RETRY then
                     ask, askUnit = key, u
                 end
@@ -357,6 +358,26 @@ function Scan.BGLine(key)
         end
     end
     return #parts > 0 and table.concat(parts, "   ") or nil
+end
+
+Scan.BG_NAMES = { wsg = "Warsong Gulch", ab = "Arathi Basin", di = "Darkspear Islands", av = "Alterac Valley" }
+
+--- Detailed per-battleground lines for the player browser: name, record, win %, what it's worth, team size.
+function Scan.BGDetail(key)
+    local st = BattleScoreDB.stats[key]
+    if not (st and st.bg) then return nil end
+    local R, lines = ns.Rating, {}
+    for _, b in ipairs(Scan.BG_ORDER) do
+        local r = st.bg[b[1]]
+        if r and (r.g or 0) > 0 then
+            local worth = R.TeamRatingBG({ [b[1]] = { w = r.w, g = r.g } })
+            lines[#lines + 1] = string.format("  %-18s %3d / %-3d  %3d%%   worth %s   |cff888888(%dv%d)|r", Scan.BG_NAMES[b[1]],
+                r.w, r.g, math.floor(100 * r.w / r.g + 0.5), R.Colored(worth), R.BG_SIZE[b[1]], R.BG_SIZE[b[1]])
+        end
+    end
+    if #lines == 0 then return nil end
+    return "Per battleground (from their Statistics" .. (st.t and (", read " .. date("%d %b %H:%M", st.t)) or "") .. "):\n"
+        .. table.concat(lines, "\n")
 end
 
 function Scan:InitRow(row, data)

@@ -156,7 +156,7 @@ end
 function B:Build()
     if self.frame then return self.frame end
     local f = CreateFrame("Frame", "BattleScoreBrowser", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(860, 540)
+    f:SetSize(860, 620)
     f:SetFrameStrata("DIALOG")
     f:SetToplevel(true)
     local bg = f:CreateTexture(nil, "BACKGROUND", nil, -8)
@@ -223,10 +223,10 @@ function B:Build()
     end
 
     local tbg = f:CreateTexture(nil, "BACKGROUND", nil, -7)
-    tbg:SetPoint("TOPLEFT", 12, -78); tbg:SetPoint("BOTTOMRIGHT", -28, 150)
+    tbg:SetPoint("TOPLEFT", 12, -78); tbg:SetPoint("BOTTOMRIGHT", -28, 230)
     tbg:SetColorTexture(0, 0, 0, 0.6)
     local box = CreateFrame("Frame", nil, f, "WowScrollBoxList")
-    box:SetPoint("TOPLEFT", 14, -80); box:SetPoint("BOTTOMRIGHT", -30, 152)
+    box:SetPoint("TOPLEFT", 14, -80); box:SetPoint("BOTTOMRIGHT", -30, 232)
     local bar = CreateFrame("EventFrame", nil, f, "MinimalScrollBar")
     bar:SetPoint("TOPLEFT", box, "TOPRIGHT", 6, 0); bar:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", 6, 0)
     local view = CreateScrollBoxListLinearView()
@@ -237,7 +237,7 @@ function B:Build()
 
     local d = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     d:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 2, -10); d:SetPoint("RIGHT", f, "RIGHT", -16, 0)
-    d:SetJustifyH("LEFT"); d:SetJustifyV("TOP"); d:SetHeight(130)
+    d:SetJustifyH("LEFT"); d:SetJustifyV("TOP"); d:SetHeight(210)
     d:SetText("Click a player for details.")
     self.detail = d
 
@@ -286,8 +286,8 @@ end
 function B:Select(data)
     if not data then return end
     local lines = { string.format("|cffffd100%s|r  %s", data.key, ns.Display.Line(data.r) or ""), ns.Display.Details(data.r) }
-    local bgs = ns.Scanner.BGLine(data.key)
-    if bgs then lines[#lines + 1] = "per battleground: " .. bgs end
+    local bgs = ns.Scanner.BGDetail(data.key)
+    if bgs then lines[#lines + 1] = bgs end
     lines[#lines + 1] = ""
     for _, h in ipairs(B.History(data.key, 8)) do
         local wr = delta(h.dTeam)

@@ -1,6 +1,8 @@
 # BattleScore changelog
 
 ## Unreleased
+- Player browser: class colours for everyone (the class is now remembered when you see a player), and a
+  per-battleground breakdown in the details: record, win %, what it's worth and team size.
 - Colours: grey < white < green < yellow (1500, average) < blue < purple < orange < red. Green now means a bit
   below average.
 - Scanner and player browser: each player shows their record per battleground (WSG, AB, DI, AV), each coloured

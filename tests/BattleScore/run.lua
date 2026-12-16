@@ -852,6 +852,17 @@ do -- scanner rows: per-battleground records from Statistics
     check(#M.errors == 0, "scanner bg line: no errors")
 end
 
+do -- class saved with Statistics: players known only from Statistics get class colours
+    local M, ns = setup()
+    ns.Store.SetStats("Bob-Smith", 5, 10)
+    ns.Store.SetClass("Bob-Smith", "HUNTER")
+    ns.Store.Recalc()
+    check(ns.Store.Get("Bob-Smith").class == "HUNTER", "class: kept with Statistics")
+    ns.Store.SetStats("Bob-Smith", 6, 11)
+    check(BattleScoreDB.stats["Bob-Smith"].class == "HUNTER" and ns.Store.Get("Bob-Smith").class == "HUNTER", "class: survives a new read")
+    check(#M.errors == 0, "class: no errors")
+end
+
 do -- player browser: the detail panel shows the per-battleground records
     local M, ns = setup()
     BattleScoreDB.stats["Bob-Smith"] = { w = 21, g = 36, t = 1, bg = { wsg = { w = 17, g = 22 }, av = { w = 4, g = 13 } } }
@@ -860,7 +871,8 @@ do -- player browser: the detail panel shows the per-battleground records
     ns.Browser.detail = { SetText = function(_, s) shown = s end }
     ns.Browser:Select({ key = "Bob-Smith", r = ns.Store.Get("Bob-Smith") })
     local plain = (shown or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-    check(plain:find("per battleground: WSG 17/22   AV 4/13", 1, true) ~= nil, "browser: per-battleground line in the details")
+    check(plain:find("Warsong Gulch", 1, true) and plain:find("17 / 22", 1, true) and plain:find("77%", 1, true)
+        and plain:find("Alterac Valley", 1, true) and plain:find("(40v40)", 1, true), "browser: per-battleground details")
     check(#M.errors == 0, "browser bg line: no errors")
 end
 print(string.format("%d passed, %d failed", passed, failures))
