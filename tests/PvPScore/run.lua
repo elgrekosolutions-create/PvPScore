@@ -248,10 +248,10 @@ do
     check(R.Plausible(good), "plausible: normal match")
     local bad = { dur = 900, players = join(team(0, 5, 1000, 0, "a"), team(1, 5, 1000, 0, "b")) }
     bad.players[1].kb = 200
-    check(not R.Plausible(bad), "plausible: killing blows beyond enemy deaths rejected")
+    check(not R.Plausible(bad, true) and R.Plausible(bad), "plausible: KB beyond enemy deaths only fails the strict check")
     local heal = { dur = 900, players = join(team(0, 5, 1000, 0, "a"), team(1, 5, 1000, 0, "b")) }
     heal.players[1].heal = 5e6
-    check(not R.Plausible(heal), "plausible: impossible healing rejected")
+    check(not R.Plausible(heal, true) and R.Plausible(heal), "plausible: impossible healing only fails the strict check")
 end
 
 do -- trust in the mock client
@@ -577,7 +577,7 @@ do -- level brackets: checks scale with the match, not fixed numbers
     check(not St.NearlySame(low, edited), "bracket: +2.5k damage at low level is a real difference")
     local lowHeal = { t = 3, dur = 900, players = join(team(0, 10, 2000, 300, "a"), team(1, 10, 2000, 300, "b")) }
     lowHeal.players[1].heal = 90000
-    check(not R.Plausible(lowHeal), "bracket: 90k healing in a 2k-damage match is impossible")
+    check(not R.Plausible(lowHeal, true), "bracket: 90k healing in a 2k-damage match is inconsistent")
     -- max level: everyone does ~300k damage; a few thousand of ticks after the end is still the same match
     local high = { t = 4, map = 489, dur = 900, winner = 0, players = join(team(0, 10, 300000, 20000, "a"), team(1, 10, 300000, 20000, "b")) }
     local ticked = { t = 5, map = 489, dur = 900, winner = 0, players = join(team(0, 10, 300000, 20000, "a"), team(1, 10, 300000, 20000, "b")) }
@@ -592,7 +592,26 @@ do -- real board (WSG 10v10, 15 Dec): 115 killing blows vs 95 visible deaths bec
     local a, b = team(0, 10, 30000, 1000, "a"), team(1, 10, 30000, 1000, "b")
     for i, p in ipairs(a) do p.kb, p.deaths = i <= 2 and 6 or 4, i <= 5 and 10 or 9 end   -- 44 KB, 95 deaths
     for i, p in ipairs(b) do p.kb, p.deaths = i <= 5 and 12 or 11, i <= 8 and 5 or 4 end  -- 115 KB, 48 deaths
-    check(R.Plausible({ dur = 1200, players = join(a, b) }), "plausible: real board with leavers (115 KB vs 95 deaths)")
+    check(R.Plausible({ dur = 1200, players = join(a, b) }, true), "plausible: real board with leavers (115 KB vs 95 deaths)")
+end
+
+do -- a 2-hour AV: players rotated, the board no longer adds up, but with no conflict it is accepted
+    local M, ns = setup()
+    local St = ns.Store
+    local av = { t = 90000, map = 30, dur = 7200, winner = 0,
+        players = join(team(0, 40, 80000, 5000, "Ann-"), team(1, 40, 60000, 5000, "Bob-")) }
+    for _, p in ipairs(av.players) do if p.team == 0 then p.kb = 9 end end -- 360 KBs vs 120 visible enemy deaths
+    check(not ns.Rating.Plausible(av, true), "long AV: board doesn't add up (rotation)")
+    local ok, why = St.AddMatch(av, "Ann-1")
+    check(ok, "long AV: shared match accepted when there is no conflict (" .. tostring(why) .. ")")
+    check(not PvPScoreDB.peers["Ann-1"] or PvPScoreDB.peers["Ann-1"].strikes == 0, "long AV: no strike")
+    -- a conflicting version that does add up wins over the one that doesn't
+    local clean = { t = 90020, map = 30, dur = 7200, winner = 0,
+        players = join(team(0, 40, 80000, 5000, "Ann-"), team(1, 40, 60000, 5000, "Bob-")) }
+    for _, p in ipairs(clean.players) do if p.team == 0 then p.kb = 3 end end
+    local ok2 = St.AddMatch(clean, "Bob-2")
+    check(ok2 and ns.Store.MatchCount() == 1, "long AV: in a conflict the inconsistent version is the one dropped")
+    check(#M.errors == 0, "long AV: no errors")
 end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

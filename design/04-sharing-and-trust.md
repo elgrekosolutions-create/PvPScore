@@ -43,10 +43,13 @@ message, announcing, and the recompute after received matches.
 
 ## Rules (Store.AddMatch)
 1. Shape: types, team 0/1, numbers 0..1e9, ≤ 80 players, winner 0/1/nil. Malformed → strike.
-2. **Plausibility**: duration 1 min to 4 h; 1–40 per team; KB ≤ 300 per player; team KB ≤ 1.3 × enemy deaths + 10
-   (leavers take their deaths off the board: real boards show up to ~20% more KBs than deaths); team healing ≤
-   2 × enemy damage + one typical player's output per player; objective counts 0..100. Implausible → strike.
-   Checked against the user's 27 real PSH boards: all complete ones pass.
+2. **Hard limits** (a shared match failing these is refused, with a strike): duration 1 min to 4 h; 1–40 per team;
+   KB and deaths ≤ 500 per player; objective counts 0..200.
+
+   **Consistency** (KB ≤ 1.3 × enemy deaths + 10; team healing ≤ 2 × enemy damage + one typical player's output per
+   player) is **only used to decide conflicts**, never to refuse. It holds when the board shows everyone who played,
+   but in a long match (a 2-hour AV) players rotate and leavers take their deaths and damage off the board, so an honest
+   board can fail it. All 26 complete real PSH boards pass it.
 
    **Scaled to the match, not fixed numbers** (the scoreboard has no levels, so this covers every level bracket and
    gear level): "typical" = the median player's damage + healing (one inflated line can't move it); the tick
@@ -61,7 +64,7 @@ message, announcing, and the recompute after received matches.
      it's a confirmation: no conflict and no strike. The near-duplicate's id is remembered as an alias.
    - **Otherwise one version is removed**, in this order:
      1. a **foreign** (shared) version loses to a local one (our own scoreboard or the PSH import);
-     2. an **impossible** version (fails the plausibility checks) loses to a possible one;
+     2. an **inconsistent** version (fails the consistency checks above) loses to a consistent one;
      3. the version that **inflates more** loses: per player, how much higher its damage + healing + (match damage per KB) ×
         (killing blows + objectives − deaths) is than in the other version, summed. A winner flipped to the
         sender's own team counts as a huge gain. Shares aren't used here, because inflating one player shrinks

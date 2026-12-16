@@ -143,7 +143,7 @@ end
 function St.Loser(old, new)
     local lo, ln = isLocal(old.src), isLocal(new.src)
     if lo ~= ln then return lo and new or old, "foreign" end
-    local po, pn = R.Plausible(old), R.Plausible(new)
+    local po, pn = R.Plausible(old, true), R.Plausible(new, true) -- consistency only decides conflicts
     if po ~= pn then return po and new or old, "impossible" end
     local go, gn = St.Gain(old, new), St.Gain(new, old)
     if gn > go then return new, "higher gain" end

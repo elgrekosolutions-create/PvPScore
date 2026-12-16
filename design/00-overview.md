@@ -50,3 +50,4 @@ Shown in the tooltip (and the character and inspect windows), coloured like Gear
 | 29 | Sync only runs in calm time: never in combat or within 10 s after it, one job per 0.15 s, batched recomputes. |
 | 30 | Conflicting versions of one BG: foreign loses first, then impossible, then the one that inflates more; ties keep the one we had. Small damage/healing differences (DoT/HoT ticks after the end, ≤ 3% or 3,000) are the same match, not a conflict. |
 | 31 | All flat numbers in the checks scale with the match (median player output, damage per KB), so they work in every level bracket. |
+| 32 | Cross-team consistency (KB vs deaths, healing vs damage) never refuses a match, since long AVs rotate players; it only decides which version drops in a conflict. Hard limits still refuse. |

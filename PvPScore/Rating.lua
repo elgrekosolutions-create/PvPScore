@@ -272,8 +272,11 @@ function R.Scale(m)
     return math.max(1, outs[mid]), math.max(1, dmgs[mid] * n / math.max(1, kb))
 end
 --- Plausibility of a scoreboard. Returns true, or false and a reason.
-function R.Plausible(m)
-    local avgOut = R.Scale(m)
+-- Hard limits (always): duration, team size, per-player values. Shared matches failing these are refused.
+-- Consistency (only with strict = true): killing blows vs enemy deaths, healing vs enemy damage. These only hold
+-- when the board shows everyone who played; in a long match (a 2-hour AV) players rotate and leavers take their
+-- deaths and damage off the board. So they are used ONLY to pick which version goes in a conflict, never to refuse.
+function R.Plausible(m, strict)
     local dur = m.dur or 0
     if dur < 60 or dur > 4 * 3600 then return false, "duration" end
     local n, dmg, heal, kb, deaths = { [0] = 0, [1] = 0 }, { [0] = 0, [1] = 0 }, { [0] = 0, [1] = 0 },
@@ -282,14 +285,16 @@ function R.Plausible(m)
         local t = p.team
         n[t], dmg[t], heal[t] = n[t] + 1, dmg[t] + (p.dmg or 0), heal[t] + (p.heal or 0)
         kb[t], deaths[t] = kb[t] + (p.kb or 0), deaths[t] + (p.deaths or 0)
-        if (p.kb or 0) > 300 or (p.deaths or 0) > 300 then return false, "kills" end
+        if (p.kb or 0) > 500 or (p.deaths or 0) > 500 then return false, "kills" end
         if type(p.o) == "table" then
-            for _, v in pairs(p.o) do if type(v) ~= "number" or v < 0 or v > 100 then return false, "objectives" end end
+            for _, v in pairs(p.o) do if type(v) ~= "number" or v < 0 or v > 200 then return false, "objectives" end end
         end
     end
     if n[0] < 1 or n[1] < 1 or n[0] > 40 or n[1] > 40 then return false, "team size" end
+    if not strict then return true end
+    local avgOut = R.Scale(m)
     for t = 0, 1 do
-        -- players who leave take their deaths off the board (their killers keep the KBs): real boards show up to ~20%
+        -- leavers take their deaths off the board (their killers keep the KBs): real boards show up to ~20%
         if kb[t] > 1.3 * deaths[1 - t] + 10 then return false, "killing blows exceed enemy deaths" end
         -- allowance scales with the match (level bracket, gear): self-healing, falls, PvE damage
         if heal[t] > 2 * dmg[1 - t] + avgOut * n[t] then return false, "healing far above enemy damage" end
