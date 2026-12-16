@@ -851,5 +851,17 @@ do -- scanner rows: per-battleground records from Statistics
     check(ns.Scanner.BGLine("Nobody-Here") == nil, "scanner bg line: nothing without Statistics")
     check(#M.errors == 0, "scanner bg line: no errors")
 end
+
+do -- player browser: the detail panel shows the per-battleground records
+    local M, ns = setup()
+    BattleScoreDB.stats["Bob-Smith"] = { w = 21, g = 36, t = 1, bg = { wsg = { w = 17, g = 22 }, av = { w = 4, g = 13 } } }
+    ns.Store.Recalc()
+    local shown
+    ns.Browser.detail = { SetText = function(_, s) shown = s end }
+    ns.Browser:Select({ key = "Bob-Smith", r = ns.Store.Get("Bob-Smith") })
+    local plain = (shown or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    check(plain:find("per battleground: WSG 17/22   AV 4/13", 1, true) ~= nil, "browser: per-battleground line in the details")
+    check(#M.errors == 0, "browser bg line: no errors")
+end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

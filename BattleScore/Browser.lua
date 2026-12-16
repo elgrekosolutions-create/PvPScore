@@ -285,7 +285,10 @@ end
 
 function B:Select(data)
     if not data then return end
-    local lines = { string.format("|cffffd100%s|r  %s", data.key, ns.Display.Line(data.r) or ""), ns.Display.Details(data.r), "" }
+    local lines = { string.format("|cffffd100%s|r  %s", data.key, ns.Display.Line(data.r) or ""), ns.Display.Details(data.r) }
+    local bgs = ns.Scanner.BGLine(data.key)
+    if bgs then lines[#lines + 1] = "per battleground: " .. bgs end
+    lines[#lines + 1] = ""
     for _, h in ipairs(B.History(data.key, 8)) do
         local wr = delta(h.dTeam)
         lines[#lines + 1] = string.format("%s  %-18s %s   win rate %s   performance %s%s%s", date("%d %b %H:%M", h.t), h.name,

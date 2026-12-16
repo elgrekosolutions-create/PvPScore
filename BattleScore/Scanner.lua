@@ -233,7 +233,7 @@ end
 function Scan:Build()
     if self.frame then return self.frame end
     local f = CreateFrame("Frame", "BattleScoreScanner", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(ns.db.scan.w or 520, ns.db.scan.h or 420)
+    f:SetSize(ns.db.scan.w or 580, ns.db.scan.h or 440)
     f:SetFrameStrata("DIALOG"); f:SetToplevel(true)
     local bg = f:CreateTexture(nil, "BACKGROUND", nil, -8)
     bg:SetPoint("TOPLEFT", 4, -24); bg:SetPoint("BOTTOMRIGHT", -4, 4)
@@ -253,7 +253,7 @@ function Scan:Build()
 
     -- resizable from the bottom-right corner
     f:SetResizable(true)
-    if f.SetResizeBounds then f:SetResizeBounds(420, 240, 1000, 900) end
+    if f.SetResizeBounds then f:SetResizeBounds(480, 240, 1100, 900) end
     local grip = CreateFrame("Button", nil, f)
     grip:SetSize(16, 16); grip:SetPoint("BOTTOMRIGHT", -4, 4)
     grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
@@ -363,11 +363,11 @@ function Scan:InitRow(row, data)
         local hl = row:CreateTexture(nil, "BACKGROUND")
         hl:SetPoint("TOPLEFT", 0, -1); hl:SetPoint("BOTTOMRIGHT", 0, 1); hl:SetColorTexture(1, 1, 1, 0.04)
         row.name = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-        row.name:SetPoint("TOPLEFT", 8, -5); row.name:SetWidth(220); row.name:SetJustifyH("LEFT")
+        row.name:SetPoint("TOPLEFT", 8, -5); row.name:SetJustifyH("LEFT"); row.name:SetWordWrap(false)
         row.line = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        row.line:SetPoint("TOPLEFT", 8, -22); row.line:SetWidth(240); row.line:SetJustifyH("LEFT")
+        row.line:SetPoint("TOPLEFT", 8, -23); row.line:SetJustifyH("LEFT"); row.line:SetWordWrap(false)
         row.bgs = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        row.bgs:SetPoint("BOTTOMLEFT", 8, 6); row.bgs:SetWidth(240); row.bgs:SetJustifyH("LEFT")
+        row.bgs:SetPoint("TOPLEFT", 8, -38); row.bgs:SetJustifyH("LEFT"); row.bgs:SetWordWrap(false)
         local over = row:CreateTexture(nil, "HIGHLIGHT")
         over:SetAllPoints(); over:SetColorTexture(1, 1, 1, 0.06)
         -- the name area is a secure button, like a unit frame: left-click targets (/targetexact), right-click opens
@@ -392,6 +392,11 @@ function Scan:InitRow(row, data)
         row.whisper = button(row, "Whisper", Scan.Whisper)
         row.whisper:SetPoint("RIGHT", row.invite, "LEFT", -4, 0)
         sec:SetPoint("RIGHT", row.whisper, "LEFT", -4, 0)
+        -- text runs up to the buttons and never wraps (a wrapped line ran into the next row)
+        -- (3 buttons of 64 + gaps = 206 px on the right)
+        row.name:SetPoint("TOPRIGHT", -214, -5)
+        row.line:SetPoint("TOPRIGHT", -214, -23)
+        row.bgs:SetPoint("TOPRIGHT", -214, -38)
     end
     row.data = data
     -- secure attributes can't change in combat; the scanner doesn't run then, so the row keeps its last target
