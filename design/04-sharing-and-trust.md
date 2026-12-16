@@ -43,19 +43,26 @@ message, announcing, and the recompute after received matches.
 
 ## Rules (Store.AddMatch)
 1. Shape: types, team 0/1, numbers 0..1e9, ≤ 80 players, winner 0/1/nil. Malformed → strike.
-2. **Plausibility**: duration 1 min to 4 h; 1–40 per team; KB ≤ 300 per player; team KB ≤ enemy deaths + 10; team healing
-   ≤ 3 × enemy damage + 100k per player; objective counts 0..100. Implausible → strike.
+2. **Plausibility**: duration 1 min to 4 h; 1–40 per team; KB ≤ 300 per player; team KB ≤ 1.3 × enemy deaths + 10
+   (leavers take their deaths off the board: real boards show up to ~20% more KBs than deaths); team healing ≤
+   2 × enemy damage + one typical player's output per player; objective counts 0..100. Implausible → strike.
+   Checked against the user's 27 real PSH boards: all complete ones pass.
+
+   **Scaled to the match, not fixed numbers** (the scoreboard has no levels, so this covers every level bracket and
+   gear level): "typical" = the median player's damage + healing (one inflated line can't move it); the tick
+   tolerance is 3% of a value or 2% of typical; the inflation check prices a KB / objective / death at the match's
+   damage per killing blow.
 3. **The sender must be in the scoreboard** (name part matches a player). Otherwise → strike.
 4. ≤ 50 shared matches per sender per day.
 5. Two versions of the same battleground (same map and players, ending within 5 minutes):
    - **Within tolerance = the same match.** DoTs and HoTs keep ticking after the end, so clients reading the
      scoreboard a few seconds apart see slightly different damage and healing. If the winner, players, killing blows,
-     deaths and objectives are identical and damage and healing differ by at most 3% or 3,000 (whichever is larger),
+     deaths and objectives are identical and damage and healing differ by at most 3% or 2% of a typical player's output,
      it's a confirmation: no conflict and no strike. The near-duplicate's id is remembered as an alias.
    - **Otherwise one version is removed**, in this order:
      1. a **foreign** (shared) version loses to a local one (our own scoreboard or the PSH import);
      2. an **impossible** version (fails the plausibility checks) loses to a possible one;
-     3. the version that **inflates more** loses: per player, how much higher its damage + healing + 5,000 ×
+     3. the version that **inflates more** loses: per player, how much higher its damage + healing + (match damage per KB) ×
         (killing blows + objectives − deaths) is than in the other version, summed. A winner flipped to the
         sender's own team counts as a huge gain. Shares aren't used here, because inflating one player shrinks
         everyone else's share, which would make the honest version look like a gain.

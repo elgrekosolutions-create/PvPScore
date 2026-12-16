@@ -290,8 +290,8 @@ do -- trust in the mock client
     local base = game(50000, 10000)
     St.AddMatch(base, "Ann-8")
     local later = game(50015, 10000)
-    later.players[1].dmg = later.players[1].dmg + 900   -- ticks after the end
-    later.players[6].heal = 1500
+    later.players[1].dmg = later.players[1].dmg + 200    -- ticks after the end (under 3%)
+    later.players[6].heal = 15                          -- a HoT tick (under 2% of a typical player)
     local ok5, why5 = St.AddMatch(later, "Bob-9")
     check(not ok5 and why5 == "duplicate (within tolerance)", "tolerance: small damage/healing differences are the same match")
     check(not PvPScoreDB.peers["Bob-9"] or PvPScoreDB.peers["Bob-9"].strikes == 0, "tolerance: no strike for ticks")
@@ -565,6 +565,34 @@ do -- conflict: a flipped winner in the sender's favour loses
     check(not ok and (why == "conflict: tie" or why == "conflict: higher gain"),
         "conflict: competing winner claims -> the version we had stays")
     check(#M.errors == 0, "conflict flip: no errors")
+end
+
+do -- level brackets: checks scale with the match, not fixed numbers
+    local M, ns = setup()
+    local St, R = ns.Store, ns.Rating
+    -- level 10-19 bracket: everyone does ~2k damage
+    local low = { t = 1, map = 489, dur = 900, winner = 0, players = join(team(0, 10, 2000, 300, "a"), team(1, 10, 2000, 300, "b")) }
+    local edited = { t = 2, map = 489, dur = 900, winner = 0, players = join(team(0, 10, 2000, 300, "a"), team(1, 10, 2000, 300, "b")) }
+    edited.players[1].dmg = 4500 -- +2500: more than a whole extra player's damage in this bracket
+    check(not St.NearlySame(low, edited), "bracket: +2.5k damage at low level is a real difference")
+    local lowHeal = { t = 3, dur = 900, players = join(team(0, 10, 2000, 300, "a"), team(1, 10, 2000, 300, "b")) }
+    lowHeal.players[1].heal = 90000
+    check(not R.Plausible(lowHeal), "bracket: 90k healing in a 2k-damage match is impossible")
+    -- max level: everyone does ~300k damage; a few thousand of ticks after the end is still the same match
+    local high = { t = 4, map = 489, dur = 900, winner = 0, players = join(team(0, 10, 300000, 20000, "a"), team(1, 10, 300000, 20000, "b")) }
+    local ticked = { t = 5, map = 489, dur = 900, winner = 0, players = join(team(0, 10, 300000, 20000, "a"), team(1, 10, 300000, 20000, "b")) }
+    ticked.players[1].dmg, ticked.players[3].heal = 306000, 25000
+    check(St.NearlySame(high, ticked), "bracket: a few thousand of ticks at max level is the same match")
+    check(R.Plausible(high), "bracket: a normal max-level match is plausible")
+    check(#M.errors == 0, "bracket: no errors")
+end
+
+do -- real board (WSG 10v10, 15 Dec): 115 killing blows vs 95 visible deaths because leavers take their deaths along
+    local R = dofile("PvPScore/Rating.lua")
+    local a, b = team(0, 10, 30000, 1000, "a"), team(1, 10, 30000, 1000, "b")
+    for i, p in ipairs(a) do p.kb, p.deaths = i <= 2 and 6 or 4, i <= 8 and 5 or 4 end    -- 42 KB, 48 deaths
+    for i, p in ipairs(b) do p.kb, p.deaths = i <= 5 and 12 or 11, i <= 5 and 10 or 9 end -- 115 KB, 95 deaths
+    check(R.Plausible({ dur = 1200, players = join(a, b) }), "plausible: real board with leavers (115 KB vs 95 deaths)")
 end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

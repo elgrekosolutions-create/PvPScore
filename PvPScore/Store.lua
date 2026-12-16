@@ -86,14 +86,15 @@ end
 
 --- Same battleground read at a slightly different moment? DoTs and HoTs keep ticking after the end, so damage and
 -- healing may differ a little; everything else (winner, players, killing blows, deaths, objectives) must match.
-St.TOLERANCE_PCT, St.TOLERANCE_ABS = 0.03, 3000
+St.TOLERANCE_PCT, St.TOLERANCE_AVG = 0.03, 0.02 -- 3% of the value, or 2% of the match's average output per player
 function St.NearlySame(a, b)
     if a.winner ~= b.winner or #a.players ~= #b.players then return false end
     local byKey = {}
     for _, p in ipairs(b.players) do byKey[p.key] = p end
+    local floor = St.TOLERANCE_AVG * R.Scale(a) -- scales with the bracket: 2% of what an average player did
     local function close(x, y)
         x, y = x or 0, y or 0
-        return math.abs(x - y) <= math.max(St.TOLERANCE_ABS, St.TOLERANCE_PCT * math.max(x, y))
+        return math.abs(x - y) <= math.max(floor, St.TOLERANCE_PCT * math.max(x, y))
     end
     for _, p in ipairs(a.players) do
         local q = byKey[p.key]
@@ -107,17 +108,22 @@ end
 --- How much version a inflates compared with version b. Tampering pushes numbers up (more damage, healing,
 -- killing blows, objectives, fewer deaths) or flips the winner to the sender's team. Shares can't be used here:
 -- inflating one player shrinks everyone else's share, which would make the honest version look like a gain.
-local UNIT = 5000 -- one killing blow / objective / death is worth this much damage or healing
-local function raw(p, map) return (p.dmg or 0) + (p.heal or 0) + UNIT * ((p.kb or 0) + R.ObjValue(p, map) - (p.deaths or 0)) end
+-- one killing blow / objective / death is worth the match's damage per killing blow (scales with the bracket)
+local function raw(p, map, unit)
+    return (p.dmg or 0) + (p.heal or 0) + unit * ((p.kb or 0) + R.ObjValue(p, map) - (p.deaths or 0))
+end
 local function nameOf2(s) return (s or ""):match("^([^%-]+)") end
 
 function St.Gain(a, b)
     local byKey = {}
     for _, p in ipairs(b.players) do byKey[p.key] = p end
+    local _, unitA = R.Scale(a)
+    local _, unitB = R.Scale(b)
+    local unit = math.min(unitA, unitB) -- the less inflated version sets the scale
     local total = 0
     for _, p in ipairs(a.players) do
         local q = byKey[p.key]
-        local d = raw(p, a.map) - (q and raw(q, b.map) or 0)
+        local d = raw(p, a.map, unit) - (q and raw(q, b.map, unit) or 0)
         if d > 0 then total = total + d end
     end
     if a.winner ~= b.winner and a.winner ~= nil then

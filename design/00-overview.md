@@ -49,3 +49,4 @@ Shown in the tooltip (and the character and inspect windows), coloured like Gear
 | 28 | Performance estimate leans harder on a well-supported win rate (40% → 80% of the way at 100+ games). Estimates show only in the player browser and /pvps (grey, ~); never in the tooltip. |
 | 29 | Sync only runs in calm time: never in combat or within 10 s after it, one job per 0.15 s, batched recomputes. |
 | 30 | Conflicting versions of one BG: foreign loses first, then impossible, then the one that inflates more; ties keep the one we had. Small damage/healing differences (DoT/HoT ticks after the end, ≤ 3% or 3,000) are the same match, not a conflict. |
+| 31 | All flat numbers in the checks scale with the match (median player output, damage per KB), so they work in every level bracket. |

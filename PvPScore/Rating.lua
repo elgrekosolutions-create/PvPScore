@@ -254,8 +254,26 @@ function R.GroupKey(m)
     return string.format("%s:%x", tostring(m.map or "?"), hashKeys(m))
 end
 
+
+--- The match's own scale, so checks work in every level bracket and gear level (the scoreboard has no levels):
+-- typical = the MEDIAN player's damage + healing (one inflated line can't move it),
+-- perKill = median damage × players / killing blows.
+function R.Scale(m)
+    local outs, dmgs, kb = {}, {}, 0
+    for _, p in ipairs(m.players or {}) do
+        outs[#outs + 1] = (p.dmg or 0) + (p.heal or 0)
+        dmgs[#dmgs + 1] = p.dmg or 0
+        kb = kb + (p.kb or 0)
+    end
+    local n = #outs
+    if n == 0 then return 1, 1 end
+    table.sort(outs); table.sort(dmgs)
+    local mid = math.floor((n + 1) / 2)
+    return math.max(1, outs[mid]), math.max(1, dmgs[mid] * n / math.max(1, kb))
+end
 --- Plausibility of a scoreboard. Returns true, or false and a reason.
 function R.Plausible(m)
+    local avgOut = R.Scale(m)
     local dur = m.dur or 0
     if dur < 60 or dur > 4 * 3600 then return false, "duration" end
     local n, dmg, heal, kb, deaths = { [0] = 0, [1] = 0 }, { [0] = 0, [1] = 0 }, { [0] = 0, [1] = 0 },
@@ -271,8 +289,10 @@ function R.Plausible(m)
     end
     if n[0] < 1 or n[1] < 1 or n[0] > 40 or n[1] > 40 then return false, "team size" end
     for t = 0, 1 do
-        if kb[t] > deaths[1 - t] + 10 then return false, "killing blows exceed enemy deaths" end
-        if heal[t] > 3 * dmg[1 - t] + 100000 * n[t] then return false, "healing far above enemy damage" end
+        -- players who leave take their deaths off the board (their killers keep the KBs): real boards show up to ~20%
+        if kb[t] > 1.3 * deaths[1 - t] + 10 then return false, "killing blows exceed enemy deaths" end
+        -- allowance scales with the match (level bracket, gear): self-healing, falls, PvE damage
+        if heal[t] > 2 * dmg[1 - t] + avgOut * n[t] then return false, "healing far above enemy damage" end
     end
     return true
 end
