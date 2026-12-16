@@ -32,7 +32,8 @@ R.cfg = {
     healFloor = 0.5,   -- healing pool is at least half our own team's damage (enemy left = no division blow-up)
     minTeam = 3,       -- a side with fewer players than this: the match is not rated
     scoreCap = 1.5,    -- one match score is clamped to +-1.5
-    priorPull = 0.4,   -- no performance data: start 40% of the way from 1500 toward the win rate rating
+    priorPull = 0.4,   -- no performance data: start 40% of the way from 1500 toward the win rate rating...
+    priorPullMax = 0.8, -- ...rising to 80% when the win rate rests on 100+ games
     defenderBonus = 0.05, -- small bonus added to the match score of a defender
     -- duration: the first minute is gates/running and doesn't count; a quick decisive match still counts
     skipSeconds = 60, fullDuration = 540, minWeight = 0.5,
@@ -209,8 +210,10 @@ function R.PerfRating(entries, prior)
 end
 
 --- Virtual performance entry for players without (enough) match data: a little toward their win rate rating.
-function R.PerfPrior(team)
-    return R.BASE + R.cfg.priorPull * (team - R.BASE)
+function R.PerfPrior(team, games)
+    local c = R.cfg
+    local pull = c.priorPull + (c.priorPullMax - c.priorPull) * math.min(1, (games or 0) / c.teamFullGames)
+    return R.BASE + pull * (team - R.BASE)
 end
 
 function R.Final(team, perf) return (team + perf) / 2 end
@@ -346,11 +349,11 @@ function R.Recalc(stats, summaries, matches)
         local sw, sg, sww, swg = R.StatsTotals(st)
         local wins, games = a.wins + sw, a.games + sg
         local team = R.TeamRating(a.ww + sww, a.wg + swg)
-        local perf, pn, defs = R.PerfRating(a.entries, R.PerfPrior(team))
+        local perf, pn, defs = R.PerfRating(a.entries, R.PerfPrior(team, games))
         out[k] = { team = team, perf = perf, final = R.Final(team, perf), wins = wins, games = games, pn = pn,
             pct = games > 0 and wins / games or nil, class = a.class,
             last = a.last > 0 and a.last or (st and st.t) or nil,
-            tier = pn > 0 and R.Tier(perf) or nil,
+            tier = R.Tier(perf), est = pn == 0 or nil,
             defs = defs, verified = st ~= nil or nil, tag = pn >= 3 and R.Tag(team, perf) or nil }
     end
     return out

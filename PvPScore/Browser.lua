@@ -202,8 +202,8 @@ function B:InitRow(row, data)
         final = ns.Display.ScoreText(r),
         pct = r.pct and string.format("%d%%", r.pct * 100 + 0.5) or "",
         team = (r.games or 0) > 0 and R.Colored(r.team) or "",
-        perf = (r.pn or 0) > 0 and R.Colored(r.perf) or "",
-        tier = r.tier and string.format("|c%s%s|r", R.Hex(R.Color(r.perf)), r.tier) or "",
+        perf = r.est and string.format("|cff999999~%d|r", r.perf + 0.5) or R.Colored(r.perf),
+        tier = r.tier and (r.est and ("|cff999999~" .. r.tier .. "|r") or string.format("|c%s%s|r", R.Hex(R.Color(r.perf)), r.tier)) or "",
         games = num(r.games), pn = num(r.pn), last = ago(r.last),
     }
     for i, col in ipairs(B.COLS) do row.cells[i]:SetText(vals[col.id] or "") end

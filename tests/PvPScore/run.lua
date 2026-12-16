@@ -435,5 +435,20 @@ do -- deaths matter little
     check(sc.p3.s > sc.p2.s and sc.p2.s < 0, "deaths: aggressive play beats hiding")
     check(sc.p2.deaths <= R.cfg.deathBonusCap, "deaths: bonus for few deaths is capped")
 end
+
+do -- estimates: browser only
+    local R = dofile("PvPScore/Rating.lua")
+    local r = R.Recalc({ s = { w = 194, g = 237, t = 1 } }, {}, {}).s
+    check(r.est and r.tier == "S" and r.perf > 2300, "estimate: 82% over 237 games estimates tier S")
+    local M, ns = setup()
+    PvPScoreDB.stats["Steezy-Ftw"] = { w = 194, g = 237, t = 1 }
+    ns.Store.Recalc()
+    local p = ns.Store.Get("Steezy-Ftw")
+    check(not ns.Display.Line(p):find("~") and not ns.Display.Line(p):find("S|r"), "estimate: not in the tooltip line")
+    local _, wide = ns.Display.WideLines(p)
+    check(not wide:find("Performance"), "estimate: not in the wide tooltip")
+    check(ns.Display.Details(p):find("~%d+ estimated"), "estimate: shown in details (browser, /pvps)")
+    check(#M.errors == 0, "estimate: no errors")
+end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

@@ -29,7 +29,8 @@ function D.Line(r)
     if r.pct then
         parts[#parts + 1] = colored(r.team, string.format("%d%%", math.floor(r.pct * 100 + 0.5)), opt("colors", "winrate"))
     end
-    if r.tier then parts[#parts + 1] = colored(r.perf, r.tier, opt("colors", "tier")) end
+    -- an estimated tier (no rated matches yet) is shown in the player browser only, never in the tooltip
+    if r.tier and not r.est then parts[#parts + 1] = colored(r.perf, r.tier, opt("colors", "tier")) end
     return table.concat(parts, " - ")
 end
 
@@ -48,8 +49,9 @@ end
 
 --- Longer form for /pvps and the browser
 function D.Details(r)
+    local perf = r.est and string.format("|cff999999~%d estimated from the win rate|r", r.perf + 0.5) or R.Colored(r.perf)
     return string.format("win rate %s (%d/%d%s), performance %s (%d rated%s)%s", R.Colored(r.team), r.wins or 0,
-        r.games or 0, r.verified and ", from Statistics" or "", R.Colored(r.perf), r.pn or 0,
+        r.games or 0, r.verified and ", from Statistics" or "", perf, r.pn or 0,
         (r.defs or 0) > 0 and string.format(", defender in %d", r.defs) or "",
         r.tag and "  ? win rate and performance disagree" or "")
 end
