@@ -776,5 +776,30 @@ do -- scanner: cached finds reopen a minimized window; minimap right-click resto
     IsInInstance = function() return false, "none" end
     check(#M.errors == 0, "scanner: no errors")
 end
+
+do -- scanner rows: the name area is a secure /targetexact button, kept unchanged in combat
+    local M, ns = setup()
+    local Sc = ns.Scanner
+    local row = CreateFrame("Button")
+    local attrs = {}
+    local real = CreateFrame
+    CreateFrame = function(...)
+        local f = real(...)
+        local tpl = select(4, ...)
+        if tpl == "SecureActionButtonTemplate" then f.SetAttribute = function(_, k, v) attrs[k] = v end end
+        return f
+    end
+    local r = { final = 2000, games = 50, wins = 30, pct = 0.6, team = 2000, perf = 2000, pn = 0 }
+    Sc:InitRow(row, { key = "Bob-Smith", r = r, t = time() })
+    check(attrs.type1 == "macro" and attrs.macrotext1 == "/targetexact Bob-Smith", "scanner row: click targets the player")
+    M.setCombat(true)
+    Sc:InitRow(row, { key = "Cid-Moon", r = r, t = time() })
+    check(attrs.macrotext1 == "/targetexact Bob-Smith", "scanner row: no secure changes in combat")
+    M.setCombat(false)
+    Sc:InitRow(row, { key = "Cid-Moon", r = r, t = time() })
+    check(attrs.macrotext1 == "/targetexact Cid-Moon", "scanner row: updated after combat")
+    CreateFrame = real
+    check(#M.errors == 0, "scanner row: no errors")
+end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

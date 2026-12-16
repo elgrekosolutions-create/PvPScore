@@ -275,7 +275,7 @@ function Scan:Build()
     local tbg = f:CreateTexture(nil, "BACKGROUND", nil, -7)
     tbg:SetPoint("TOPLEFT", 12, -58); tbg:SetPoint("BOTTOMRIGHT", -28, 42)
     self.hint = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    self.hint:SetPoint("BOTTOMLEFT", 16, 18); self.hint:SetText("Right-click a player for more options.")
+    self.hint:SetPoint("BOTTOMLEFT", 16, 18); self.hint:SetText("Click a player to target them, right-click for more options.")
     tbg:SetColorTexture(0, 0, 0, 0.6)
     local box = CreateFrame("Frame", nil, f, "WowScrollBoxList")
     box:SetPoint("TOPLEFT", 14, -60); box:SetPoint("BOTTOMRIGHT", -30, 44)
@@ -326,16 +326,30 @@ function Scan:InitRow(row, data)
         row.line:SetPoint("BOTTOMLEFT", 8, 6); row.line:SetWidth(240); row.line:SetJustifyH("LEFT")
         local over = row:CreateTexture(nil, "HIGHLIGHT")
         over:SetAllPoints(); over:SetColorTexture(1, 1, 1, 0.06)
+        -- the name area is a secure button, like a unit frame: left-click targets (/targetexact), right-click opens
+        -- the player menu. Targeting is protected, so only a secure button may do it.
+        local sec = CreateFrame("Button", nil, row, "SecureActionButtonTemplate")
+        sec:SetPoint("TOPLEFT"); sec:SetPoint("BOTTOMLEFT")
+        sec:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        sec:SetAttribute("type1", "macro")
+        sec:SetScript("PostClick", function(_, mouse) if mouse == "RightButton" then Scan.Menu(row, row.data.key) end end)
+        local sh = sec:CreateTexture(nil, "HIGHLIGHT")
+        sh:SetAllPoints(); sh:SetColorTexture(1, 1, 1, 0.06)
+        row.target = sec
         row.inspect = button(row, "Inspect", Scan.Inspect)
         row.inspect:SetPoint("RIGHT", -6, 0)
         row.invite = button(row, "Invite", Scan.Invite)
         row.invite:SetPoint("RIGHT", row.inspect, "LEFT", -4, 0)
         row.whisper = button(row, "Whisper", Scan.Whisper)
         row.whisper:SetPoint("RIGHT", row.invite, "LEFT", -4, 0)
-        row:RegisterForClicks("RightButtonUp")
-        row:SetScript("OnClick", function(r) Scan.Menu(r, r.data.key) end)
+        sec:SetPoint("RIGHT", row.whisper, "LEFT", -4, 0)
     end
     row.data = data
+    -- secure attributes can't change in combat; the scanner doesn't run then, so the row keeps its last target
+    if not InCombatLockdown() and row.target.key ~= data.key then
+        row.target:SetAttribute("macrotext1", "/targetexact " .. data.key)
+        row.target.key = data.key
+    end
     row.name:SetText(string.format("|c%s%s|r", classColor(data.class), data.key))
     row.line:SetText(string.format("%s  |cff888888seen %s|r", ns.Display.Line(data.r) or "", ago(data.t)))
 end

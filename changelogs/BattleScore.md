@@ -1,5 +1,8 @@
 # BattleScore changelog
 
+## 0.2.1
+- Scanner: click a player to target them (right-click still opens the player menu).
+
 ## 0.2.0
 **Scanner (new)**
 - Switch it on and it reads the players around you (out of combat, one per second) and lists everyone at or above a
