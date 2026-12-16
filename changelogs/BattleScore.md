@@ -5,6 +5,8 @@
   above a minimum score (option, default 1800) in a resizable window with Whisper, Invite and Inspect buttons and
   the normal player menu on right-click. `/bscore scan`.
 - Closing the scanner window stops the scan; minimize keeps scanning and reopens the window when it finds someone new.
+- Minimap right-click while minimized shows the scanner again; the next right-click stops it.
+- The scanner stops by itself in battlegrounds, arenas and dungeons.
 - Scanner reads are batched into one score update every few seconds, so busy areas don't stutter.
 - Minimap button: left-click players, right-click start/stop the scanner, shift-click options,
   shift-right-click hide the button.

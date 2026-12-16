@@ -38,9 +38,15 @@ local function fresh(key)
     return st and st.bg and time() - (st.t or 0) < Scan.FRESH
 end
 
+--- In a battleground, arena, dungeon, raid or scenario: the scanner doesn't run there.
+function Scan.InInstance()
+    local inside, kind = IsInInstance()
+    return inside and kind ~= "none" and kind ~= nil
+end
+
 --- One scan step: note everyone nearby, ask for one player's Statistics. Returns the key asked for, if any.
 function Scan.Step()
-    if not ns.db.scan.on or InCombatLockdown() then return end
+    if not ns.db.scan.on or InCombatLockdown() or Scan.InInstance() then return end
     local now, ask, askUnit = GetTime(), nil, nil
     for _, u in ipairs(units()) do
         if UnitExists(u) and S.Bool(UnitIsPlayer(u)) and not S.Bool(UnitIsUnit(u, "player")) then
@@ -60,6 +66,7 @@ function Scan.Step()
         tried[ask] = now
         ns.Stats.Request(askUnit, "scan")
     end
+    Scan.CheckReopen() -- players we already knew (cached Statistics) count as finds too
     return ask
 end
 
@@ -101,14 +108,50 @@ function Scan.NewFinds()
     return new
 end
 
-ns:On("ID_UPDATED", function()
-    if Scan.frame and Scan.frame:IsShown() then Scan:Refresh(); return end
+--- Minimized and someone new is found: bring the window back.
+function Scan.CheckReopen()
     if Scan.minimized and ns.db.scan.on and #Scan.NewFinds() > 0 then
-        Scan.minimized = false
-        Scan:Build():Show()
+        Scan:Restore()
         if PlaySound and SOUNDKIT and SOUNDKIT.READY_CHECK then PlaySound(SOUNDKIT.READY_CHECK) end
     end
+end
+
+ns:On("ID_UPDATED", function()
+    if Scan.frame and Scan.frame:IsShown() then Scan:Refresh(); return end
+    Scan.CheckReopen()
 end)
+
+-- entering a battleground or dungeon stops the scan
+local function zoneCheck()
+    if ns.db and ns.db.scan.on and Scan.InInstance() then
+        Scan.Stop("you entered an instance")
+    end
+end
+ns:On("PLAYER_ENTERING_WORLD", zoneCheck)
+ns:On("ZONE_CHANGED_NEW_AREA", zoneCheck)
+
+--- Stop scanning and close the window (no "scanner off" twice).
+function Scan.Stop(why)
+    Scan.SetOn(false)
+    Scan.minimized = false
+    if Scan.frame then Scan.frame:Hide() end
+    print("|cffffd100BattleScore|r scanner off" .. (why and (" (" .. why .. ")") or "") .. ".")
+end
+
+--- Minimap right-click: start (and open) / show again if minimized / stop.
+function Scan.Click()
+    if ns.db.scan.on and Scan.minimized then
+        Scan:Restore()
+    elseif ns.db.scan.on then
+        Scan.Stop()
+    elseif Scan.InInstance() then
+        print("|cffffd100BattleScore|r the scanner doesn't run in battlegrounds or dungeons.")
+    else
+        Scan.SetOn(true)
+        Scan:Restore()
+        print("|cffffd100BattleScore|r scanner on.")
+    end
+end
 
 --- The unit token a seen player is still reachable by (nameplate / party), or nil.
 function Scan.UnitOf(key)
@@ -219,13 +262,6 @@ function Scan:Build()
     end)
     mini:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-    -- closing (X or Esc) stops the scan; minimizing doesn't
-    f:HookScript("OnHide", function()
-        if not Scan.minimized and ns.db.scan.on then
-            Scan.SetOn(false)
-            print("|cffffd100BattleScore|r scanner off.")
-        end
-    end)
 
     local cb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
     cb:SetSize(24, 24); cb:SetPoint("TOPLEFT", 12, -28)
@@ -263,6 +299,13 @@ function Scan:Build()
 
     f:HookScript("OnShow", function() Scan:Refresh() end)
     f:Hide()
+    -- closing (X or Esc) stops the scan; minimizing doesn't. Hooked after the hide above, which isn't a close.
+    f:HookScript("OnHide", function()
+        if not Scan.minimized and ns.db.scan.on then
+            Scan.SetOn(false)
+            print("|cffffd100BattleScore|r scanner off.")
+        end
+    end)
     return f
 end
 
@@ -315,6 +358,11 @@ function Scan:Toggle()
     local f = self:Build()
     Scan.minimized = false
     f:SetShown(not f:IsShown())
+end
+
+function Scan:Restore()
+    Scan.minimized = false
+    self:Build():Show()
 end
 
 function Scan:Minimize()

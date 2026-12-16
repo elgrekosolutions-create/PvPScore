@@ -38,11 +38,7 @@ local function build()
             ns.Config:Set({ "minimap", "shown" }, false)
             print("|cffffd100BattleScore|r minimap button hidden. Bring it back in /bscore options.")
         elseif mouse == "RightButton" then
-            -- start or stop scanning; starting also opens the scanner window
-            local on = not ns.db.scan.on
-            ns.Scanner.SetOn(on)
-            if on and not (ns.Scanner.frame and ns.Scanner.frame:IsShown()) then ns.Scanner:Toggle() end
-            print("|cffffd100BattleScore|r scanner " .. (on and "on." or "off."))
+            ns.Scanner.Click() -- start; show again if minimized; stop
         elseif shift then
             ns.Options:Open()
         else
@@ -53,7 +49,8 @@ local function build()
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:AddLine("BattleScore")
         GameTooltip:AddLine("Left-click: players", 1, 1, 1)
-        GameTooltip:AddLine("Right-click: start / stop the scanner" .. (ns.db.scan.on and " |cff33ff66(on)|r" or ""), 1, 1, 1)
+        GameTooltip:AddLine("Right-click: " .. (not ns.db.scan.on and "start the scanner"
+            or ns.Scanner.minimized and "show the scanner |cff33ff66(scanning)|r" or "stop the scanner |cff33ff66(on)|r"), 1, 1, 1)
         GameTooltip:AddLine("Shift-click: options", 1, 1, 1)
         GameTooltip:AddLine("Shift-right-click: hide this button", 1, 1, 1)
         GameTooltip:Show()

@@ -743,5 +743,33 @@ do -- scanner reads share one recompute; hover reads recompute at once
     check(n == 2, "batch: a hover read recomputes at once")
     check(#M.errors == 0, "batch: no errors")
 end
+
+do -- scanner: cached finds reopen a minimized window; minimap right-click restores then stops; instances stop it
+    local M, ns = setup()
+    local Sc = ns.Scanner
+    ns.Stats.Request = function() end
+    UnitFullName = function(u) if u == "nameplate1" then return "Eve", "Star" end return "Me", "Surname" end
+    BattleScoreDB.stats["Eve-Star"] = { w = 90, g = 100, t = time(), bg = { wsg = { w = 90, g = 100 } } }
+    ns.Store.Recalc()
+    Sc.Click()
+    check(ns.db.scan.on and Sc.frame:IsShown(), "scanner: right-click starts and shows")
+    Sc:Minimize()
+    M.unit("nameplate1", { name = "Eve", guid = "Player-1-0301", isPlayer = true })
+    Sc.Step()
+    check(Sc.frame:IsShown(), "scanner: a cached good player reopens the minimized window")
+    Sc:Minimize()
+    Sc.Click()
+    check(ns.db.scan.on and Sc.frame:IsShown() and not Sc.minimized, "scanner: right-click while minimized shows it")
+    Sc.Click()
+    check(not ns.db.scan.on and not Sc.frame:IsShown(), "scanner: right-click again stops it")
+    Sc.Click()
+    IsInInstance = function() return true, "pvp" end
+    M.fire("PLAYER_ENTERING_WORLD", false, false)
+    check(not ns.db.scan.on and not Sc.frame:IsShown(), "scanner: entering a battleground stops it")
+    Sc.Click()
+    check(not ns.db.scan.on, "scanner: can't start inside a battleground")
+    IsInInstance = function() return false, "none" end
+    check(#M.errors == 0, "scanner: no errors")
+end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end
