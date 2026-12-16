@@ -54,3 +54,4 @@ Shown in the tooltip (and the character and inspect windows), coloured like Gear
 | 33 | Win rate keeps the linear pull toward 50% up to 100 games (considered a square-root version; kept the current one: a short record like 2/10 staying near average is acceptable). |
 | 34 | Win rate curve is flat near 50% (45–55% within ±150 of 1500) and steep further out; 66% over 100 games still = 2400. |
 | 35 | Character and inspect windows show a GearScore-style label (score, then win % - tier) on an overlay at the top-left of the model (the bottom row has the weapon slots); inspecting an unknown player requests their Statistics. |
+| 36 | Under 10 games the win rate shows as wins/games (0/2) instead of a percentage, everywhere. |

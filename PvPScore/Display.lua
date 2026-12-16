@@ -20,6 +20,14 @@ end
 
 local QUESTION = "|cffaaaaaa?|r"
 
+--- Win rate as text: "66%", or "0/2" under D.MIN_PCT_GAMES games (a percentage of 2 games looks like a track record)
+D.MIN_PCT_GAMES = 10
+function D.WinText(r)
+    if not r.pct then return nil end
+    if (r.games or 0) < D.MIN_PCT_GAMES then return string.format("%d/%d", r.wins or 0, r.games or 0) end
+    return string.format("%d%%", math.floor(r.pct * 100 + 0.5))
+end
+
 function D.ScoreText(r) return R.Colored(r.final) .. (r.tag and (" " .. QUESTION) or "") end
 
 --- short form: "1803 - 66% - B"; missing parts are left out. nil when there is nothing to show.
@@ -27,7 +35,7 @@ function D.Line(r)
     if not r then return nil end
     local parts = { D.ScoreText(r) }
     if r.pct then
-        parts[#parts + 1] = colored(r.team, string.format("%d%%", math.floor(r.pct * 100 + 0.5)), opt("colors", "winrate"))
+        parts[#parts + 1] = colored(r.team, D.WinText(r), opt("colors", "winrate"))
     end
     -- an estimated tier (no rated matches yet) is shown in the player browser only, never in the tooltip
     if r.tier and not r.est then parts[#parts + 1] = colored(r.perf, r.tier, opt("colors", "tier")) end
@@ -168,7 +176,7 @@ local function setLabel(f, unit)
     if D.HasData(r) then
         f.title:SetText("PvPScore " .. D.ScoreText(r))
         local parts = {}
-        if r.pct then parts[#parts + 1] = string.format("|c%s%d%%|r", R.Hex(R.Color(r.team)), math.floor(r.pct * 100 + 0.5)) end
+        if r.pct then parts[#parts + 1] = string.format("|c%s%s|r", R.Hex(R.Color(r.team)), D.WinText(r)) end
         if r.tier and not r.est then parts[#parts + 1] = string.format("|c%s%s|r", R.Hex(R.Color(r.perf)), r.tier) end
         f.line:SetText(table.concat(parts, " - "))
         f:Show()

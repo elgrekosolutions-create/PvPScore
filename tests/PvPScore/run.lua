@@ -638,5 +638,15 @@ do -- character and inspect window labels
     check(#M.errors == 0, "labels: no errors")
     _G.PaperDollFrame, _G.CharacterModelScene, _G.InspectFrame, _G.InspectPaperDollFrame, _G.InspectModelFrame = nil, nil, nil, nil, nil
 end
+
+do -- few games show the record, not a percentage
+    local M, ns = setup()
+    local D = ns.Display
+    check(D.WinText({ pct = 0, wins = 0, games = 2 }) == "0/2", "win text: 0/2 under 10 games")
+    check(D.WinText({ pct = 0.66, wins = 66, games = 100 }) == "66%", "win text: percentage from 10 games")
+    check(D.Line({ final = 1478, team = 1468, perf = 1487, pct = 0, wins = 0, games = 2, est = true, tier = "D" }):find("0/2"),
+        "win text: used in the tooltip line")
+    check(#M.errors == 0, "win text: no errors")
+end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

@@ -269,7 +269,7 @@ function B:InitRow(row, data)
         name = string.format("|c%s%s|r", classColor(r.class), data.key),
         class = r.class and (r.class:sub(1, 1) .. r.class:sub(2):lower()) or "",
         final = ns.Display.ScoreText(r),
-        pct = r.pct and string.format("%d%%", r.pct * 100 + 0.5) or "",
+        pct = ns.Display.WinText(r) or "",
         team = (r.games or 0) > 0 and R.Colored(r.team) or "",
         perf = r.est and string.format("|cff999999~%d|r", r.perf + 0.5) or R.Colored(r.perf),
         tier = r.tier and (r.est and ("|cff999999~" .. r.tier .. "|r") or string.format("|c%s%s|r", R.Hex(R.Color(r.perf)), r.tier)) or "",
