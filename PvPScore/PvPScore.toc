@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: PvPScore
-## Notes: TODO
+## Notes: GearScore-style PvP rating for players, from battleground win rate and scoreboard performance.
 ## Version: 0.1.0
 ## Author: elgrekosolutions-create
 ## SavedVariables: PvPScoreDB
@@ -10,3 +10,9 @@ Libs\embeds.xml
 Core.lua
 Build.lua
 Util\Secret.lua
+Rating.lua
+Store.lua
+Stats.lua
+Match.lua
+Display.lua
+Slash.lua

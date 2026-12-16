@@ -21,4 +21,9 @@ read_globals = wow
 local testCfg = { allow_defined_top = true, globals = { "_G" }, ignore = { "111", "112", "113", "121", "122", "131", "142", "143" } }
 files["tools/sim/**"] = testCfg
 files["tests/**"] = testCfg
-files["PvPScore/**"] = { globals = { "PvPScoreDB", "PvPScoreCharDB" } }
+files["PvPScore/**"] = {
+    globals = { "PvPScoreDB", "PvPScoreCharDB", "SLASH_PVPSCORE1", "SLASH_PVPSCORE2" },
+    read_globals = { "C_PvP", "GetNumBattlefieldScores", "GetBattlefieldWinner", "RequestBattlefieldScoreData",
+        "GetInstanceInfo", "GetStatistic", "GetComparisonStatistic", "SetAchievementComparisonUnit",
+        "ClearAchievementComparisonUnit", "CanInspect", "UnitIsUnit", "TooltipDataProcessor" },
+}

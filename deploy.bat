@@ -36,6 +36,8 @@ if %errorlevel% geq 8 ( echo Copy FAILED with code %errorlevel% & exit /b 1 )
 
 for /f "tokens=3" %%v in ('findstr /b /c:"## Version:" "%SRC%\%NAME%.toc"') do set "VERSION=%%v"
 > "%DST%\Build.lua" echo local _, ns = ...; ns.build = "%STAMP%"; ns.devInstall = true
+rem Optional dev-only seed data (never in the addon folder, so it never ships)
+if exist "%~dp0data\%NAME%\DevSeed.lua" type "%~dp0data\%NAME%\DevSeed.lua" >> "%DST%\Build.lua"
 if not exist "%~dp0logs\%NAME%" mkdir "%~dp0logs\%NAME%"
 > "%~dp0logs\%NAME%\CURRENT_BUILD.txt" echo v%VERSION% build %STAMP%
 echo Deployed %NAME% v%VERSION% build %STAMP% - type /reload in game.
