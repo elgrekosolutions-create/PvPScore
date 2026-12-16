@@ -102,9 +102,27 @@ function Options:Table()
     return t
 end
 
+-- AceGUI's window background is see-through; put a solid one behind it while it's ours.
+-- AceGUI recycles frames between addons, so the texture hides again when the window closes.
+local function solidBackground(widget)
+    local f = widget and widget.frame
+    if not f then return end
+    if not f.PvPScoreBg then
+        local bg = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+        bg:SetPoint("TOPLEFT", 8, -8)
+        bg:SetPoint("BOTTOMRIGHT", -8, 8)
+        bg:SetColorTexture(0.06, 0.06, 0.08, 1)
+        f.PvPScoreBg = bg
+        f:HookScript("OnHide", function() bg:Hide() end)
+    end
+    f.PvPScoreBg:Show()
+end
+
 function Options:Open()
     local d = LibStub("AceConfigDialog-3.0", true)
-    if d then d:Open(Options.APP) else ns.Log("error", "AceConfigDialog missing") end
+    if not d then ns.Log("error", "AceConfigDialog missing"); return end
+    d:Open(Options.APP)
+    solidBackground(d.OpenFrames and d.OpenFrames[Options.APP])
 end
 
 ns:On("ID_LOADED", function()
