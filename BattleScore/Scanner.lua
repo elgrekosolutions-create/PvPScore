@@ -329,6 +329,14 @@ local function button(row, text, onClick)
     return b
 end
 
+--- "/targetexact Name" then "/targetexact Name-Surname": Forever's "realm" part is the surname, which /targetexact
+-- may not accept; the second line wins when it does.
+function Scan.TargetMacro(key)
+    local name = key:match("^([^-]+)-") or key
+    if name == key then return "/targetexact " .. key end
+    return "/targetexact " .. name .. "\n/targetexact " .. key
+end
+
 function Scan:InitRow(row, data)
     if not row.name then
         local hl = row:CreateTexture(nil, "BACKGROUND")
@@ -365,7 +373,7 @@ function Scan:InitRow(row, data)
     row.data = data
     -- secure attributes can't change in combat; the scanner doesn't run then, so the row keeps its last target
     if not InCombatLockdown() and row.target.key ~= data.key then
-        row.target:SetAttribute("macrotext1", "/targetexact " .. data.key)
+        row.target:SetAttribute("macrotext1", Scan.TargetMacro(data.key))
         row.target.key = data.key
     end
     row.name:SetText(string.format("|c%s%s|r", classColor(data.class), data.key))
