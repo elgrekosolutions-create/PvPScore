@@ -166,7 +166,7 @@ function B:Build()
         pos.point, pos.x, pos.y = p, x, y
     end)
     f:SetPoint(pos.point, UIParent, pos.point, pos.x, pos.y)
-    f.TitleText:SetText("PvPScore - Players")
+    f.TitleText:SetText("BattleScore - Players")
     tinsert(UISpecialFrames, f:GetName())
     self.frame, self.filter, self.sortCol, self.sortDesc, self.page = f, "all", "last", true, 1
 

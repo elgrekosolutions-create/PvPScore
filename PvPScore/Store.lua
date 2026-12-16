@@ -287,7 +287,7 @@ local function importDevSeed(d)
         if not d.stats[k] then d.stats[k] = s end
     end
     d.devSeed = seed.id
-    print(string.format("|cffffd100PvPScore|r dev seed: added %d matches from PvP Stats & History.", added))
+    print(string.format("|cffffd100BattleScore|r dev seed: added %d matches from PvP Stats & History.", added))
 end
 
 -- v1 -> v2: v1 kept only derived numbers plus Statistics; keep the Statistics, rebuild the rest from matches.
@@ -300,7 +300,7 @@ local function migrate(d)
         d.stats, d.players, d.matches, d.summaries, d.folded = stats, {}, {}, {}, {}
         d.devSeed = nil -- re-import the seed as matches
         d.schema = 2
-        print("|cffffd100PvPScore|r data updated to v2: kept Statistics, scores are now rebuilt from match history.")
+        print("|cffffd100BattleScore|r data updated to v2: kept Statistics, scores are now rebuilt from match history.")
     end
 end
 

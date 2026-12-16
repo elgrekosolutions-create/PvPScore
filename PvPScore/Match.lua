@@ -102,7 +102,7 @@ function Match.Store(m, winner, dur)
     ns.Store.Recalc()
     local after = me and ns.Store.Get(me)
     if after then
-        print(string.format("|cffffd100PvPScore|r match recorded (%d players). You: %s (%+d)", #m.players,
+        print(string.format("|cffffd100BattleScore|r match recorded (%d players). You: %s (%+d)", #m.players,
             R.Colored(after.final), math.floor(after.final - before + 0.5)))
     end
     ns:Fire("ID_MATCH", rec)

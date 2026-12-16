@@ -83,7 +83,7 @@ function Options:Table()
             browse = { type = "execute", name = "Browse players", order = o(), func = function() ns.Browser:Toggle() end },
         },
     }
-    local t = { type = "group", name = "PvPScore", childGroups = "tab", args = { general = general, sync = sync } }
+    local t = { type = "group", name = "BattleScore", childGroups = "tab", args = { general = general, sync = sync } }
     if ns.devInstall then
         local dev = { type = "group", name = "Developer", order = 3, args = {
             intro = note("Developer install: log lines go to the SavedVariables (tools\\log.lua) and, per category, to chat."),
@@ -131,7 +131,7 @@ ns:On("ID_LOADED", function()
     if not reg then ns.Log("error", "AceConfigRegistry missing: no options window"); return end
     reg:RegisterOptionsTable(Options.APP, function() return Options:Table() end)
     if dlg then
-        dlg:AddToBlizOptions(Options.APP, "PvPScore")
+        dlg:AddToBlizOptions(Options.APP, "BattleScore")
         if dlg.SetDefaultSize then dlg:SetDefaultSize(Options.APP, 620, 560) end
     end
 end)

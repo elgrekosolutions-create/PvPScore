@@ -36,7 +36,7 @@ function ns.Log(cat, fmt, ...)
     local line = string.format("%s [%s] %s", date("%H:%M:%S"), cat, msg)
     store(line)
     if cat == "error" or (ns.devInstall and (echo.all or echo[cat])) then
-        print("|cffffd100PvPScore|r |cff888888" .. cat .. "|r " .. msg)
+        print("|cffffd100BattleScore|r |cff888888" .. cat .. "|r " .. msg)
     end
 end
 

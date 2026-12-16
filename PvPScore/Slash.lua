@@ -8,7 +8,7 @@
 --   sync             announce your matches to guild / party now
 local _, ns = ...
 
-local function say(fmt, ...) print("|cffffd100PvPScore|r " .. string.format(fmt, ...)) end
+local function say(fmt, ...) print("|cffffd100BattleScore|r " .. string.format(fmt, ...)) end
 
 local function show(key, r)
     say("%s: %s", key, ns.Display.Line(r))

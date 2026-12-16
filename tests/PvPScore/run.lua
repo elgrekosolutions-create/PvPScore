@@ -340,7 +340,7 @@ do
     check(hookFn ~= nil, "tooltip: post-call hook installed")
     if hookFn then hookFn(GameTooltip, { guid = "Player-1-0002" }) end
     local line = lines[1] or ""
-    check(line:find("^PvPScore: ") and line:find("66%%") and select(2, line:gsub(" %- ", "")) == 1,
+    check(line:find("^BattleScore: ") and line:find("66%%") and select(2, line:gsub(" %- ", "")) == 1,
         "tooltip: one line, missing tier left out")
     check(#lines == 1, "tooltip: only one line")
 

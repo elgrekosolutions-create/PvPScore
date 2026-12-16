@@ -1,4 +1,4 @@
-# PvPScore (WoW Forever)
+# BattleScore (WoW Forever)
 
 A GearScore-style PvP score for every player, from battleground win rate and scoreboard performance.
 The addon is in [PvPScore/](PvPScore/); design and decisions are in [design/](design/00-overview.md);

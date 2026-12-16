@@ -216,7 +216,7 @@ local function refuse(sender, why)
     ns.Log("comm", "refusing data from %s: %s", sender, why)
     if not warned[sender] then
         warned[sender] = true
-        print("|cffffd100PvPScore|r ignoring shared data from " .. tostring(sender) .. ": " .. why .. ".")
+        print("|cffffd100BattleScore|r ignoring shared data from " .. tostring(sender) .. ": " .. why .. ".")
     end
 end
 

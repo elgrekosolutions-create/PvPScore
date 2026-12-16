@@ -100,7 +100,7 @@ function D.AddTo(tt, r)
         tt:AddLine(a)
         tt:AddLine(b)
     else
-        tt:AddLine("PvPScore: " .. D.Line(r))
+        tt:AddLine("BattleScore: " .. D.Line(r))
     end
     tt:Show()
 end
@@ -174,7 +174,7 @@ local function setLabel(f, unit)
     local key = unit and S.Bool(UnitIsPlayer(unit)) and ns.Util.FullName(unit)
     local r = key and ns.Store.Get(key)
     if D.HasData(r) then
-        f.title:SetText("PvPScore " .. D.ScoreText(r))
+        f.title:SetText("BattleScore " .. D.ScoreText(r))
         local parts = {}
         if r.pct then parts[#parts + 1] = string.format("|c%s%s|r", R.Hex(R.Color(r.team)), D.WinText(r)) end
         if r.tier and not r.est then parts[#parts + 1] = string.format("|c%s%s|r", R.Hex(R.Color(r.perf)), r.tier) end
