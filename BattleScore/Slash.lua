@@ -59,6 +59,13 @@ SlashCmdList.BATTLESCORE = function(msg) -- luacheck: ignore 122
         ns.Options:Open()
     elseif cmd == "browse" or cmd == "players" or cmd == "ui" then
         ns.Browser:Toggle()
+    elseif cmd == "scan" then
+        if arg == "on" or arg == "off" then
+            ns.Scanner.SetOn(arg == "on")
+            say("scanner %s.", arg)
+        else
+            ns.Scanner:Toggle()
+        end
     elseif cmd == "sync" then
         ns.Comm.Announce()
         say("announced your recent matches.")

@@ -12,6 +12,7 @@ C.DEFAULTS = {
     colors = { scheme = "gearscore", winrate = true, tier = true },
     minimap = { shown = true, angle = 200 },
     browser = { point = "CENTER", x = 0, y = 0 },
+    scan = { on = false, min = 1800, point = "CENTER", x = 0, y = 0 }, -- scanner: switch, minimum score, window
 }
 
 function C:Get(path)

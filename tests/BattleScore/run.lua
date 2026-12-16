@@ -373,8 +373,9 @@ do -- options table, browser rows, bg panel, question mark
     local t = ns.Options:Table()
     check(t.args.general and t.args.sync and t.args.sync.args.party and t.args.sync.args.bg, "options: general + sync tabs")
     local function walk(g, found)
-        for _, a in pairs(g.args or {}) do
-            if a.type == "range" then found.range = true end
+        for k, a in pairs(g.args or {}) do
+            -- the scanner's minimum score only filters its list; every other slider would be an algorithm knob
+            if a.type == "range" and k ~= "smin" then found.range = true end
             if a.args then walk(a, found) end
         end
         return found
@@ -647,6 +648,38 @@ do -- few games show the record, not a percentage
     check(D.Line({ final = 1478, team = 1468, perf = 1487, pct = 0, wins = 0, games = 2, est = true, tier = "D" }):find("0/2"),
         "win text: used in the tooltip line")
     check(#M.errors == 0, "win text: no errors")
+end
+
+do -- scanner: off does nothing; on notes nearby players, asks one per step, skips fresh/retried, lists by minimum
+    local M, ns = setup()
+    local Sc = ns.Scanner
+    local asked = {}
+    ns.Stats.Request = function(unit) asked[#asked + 1] = unit end
+    local names = { nameplate1 = { "Bob", "Smith" }, nameplate2 = { "Cid", "Moon" }, nameplate3 = { "Dan", "Low" } }
+    UnitFullName = function(u) local n = names[u]; if n then return n[1], n[2] end return "Me", "Surname" end
+    for i = 1, 3 do M.unit("nameplate" .. i, { name = names["nameplate" .. i][1], guid = "Player-1-01" .. i, isPlayer = true }) end
+    check(Sc.Step() == nil and #asked == 0, "scanner: off asks nobody")
+    ns.db.scan.on = true -- switched on without the ticker, so the test drives the steps
+    BattleScoreDB.stats["Bob-Smith"] = { w = 70, g = 100, t = time(), bg = { wsg = { w = 70, g = 100 } } }
+    ns.Store.Recalc()
+    check(Sc.Step() == "Cid-Moon" and #asked == 1, "scanner: skips fresh Statistics, asks one player")
+    check(Sc.Step() == "Dan-Low", "scanner: next step asks the next player")
+    check(Sc.Step() == nil, "scanner: no one asked again within the retry time")
+    M.advance(Sc.RETRY + 1)
+    check(Sc.Step() == "Cid-Moon", "scanner: retried after the retry time")
+    M.setCombat(true)
+    M.advance(Sc.RETRY + 1)
+    check(Sc.Step() == nil, "scanner: nothing in combat")
+    M.setCombat(false)
+    check(Sc.seen["Bob-Smith"] and Sc.seen["Cid-Moon"] and Sc.seen["Dan-Low"], "scanner: everyone nearby noted")
+    ns.Store.SetStats("Cid-Moon", 40, 100)
+    local found = Sc.Found()
+    check(#found == 1 and found[1].key == "Bob-Smith", "scanner: lists only players at or above the minimum")
+    ns.Config:Set({ "scan", "min" }, 1000)
+    found = Sc.Found()
+    check(#found == 2 and found[1].key == "Bob-Smith", "scanner: lower minimum lists more, best first")
+    ns.db.scan.on = false
+    check(#M.errors == 0, "scanner: no errors")
 end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

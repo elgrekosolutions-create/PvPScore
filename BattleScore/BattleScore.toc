@@ -21,6 +21,7 @@ Comm.lua
 Display.lua
 BGFrame.lua
 Browser.lua
+Scanner.lua
 Options.lua
 Minimap.lua
 Slash.lua
