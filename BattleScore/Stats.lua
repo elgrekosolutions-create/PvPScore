@@ -77,13 +77,13 @@ function Stats.Request(unit, why)
     class = S.Str(class)
     local st = BattleScoreDB.stats[key]
     if st and class and st.class ~= class then ns.Store.SetClass(key, class) end
-    if st and st.bg and time() - (st.t or 0) < REFRESH then return end
+    if st and st.bg and time() - (st.t or 0) < REFRESH then return true end
     local now = GetTime()
     if pending and now - pending.t < TIMEOUT then
         ns.Log("stats", "%s %s: busy with %s", why, key, pending.key); return
     end
     if pending then ns.Log("stats", "timed out waiting for %s", pending.key) end
-    if now - lastRequest < GAP then return end
+    if now - lastRequest < GAP then return end -- too soon after the last read: the caller may try again
     if comparisonBusy() then ns.Log("stats", "%s: achievement window open, skipped", key); return end
     if CanInspect and not S.Bool(CanInspect(unit)) then ns.Log("stats", "%s %s: out of inspect range", why, key); return end
     local guid = S.Str(UnitGUID(unit))
@@ -92,6 +92,7 @@ function Stats.Request(unit, why)
     local ok, err = S.Call(SetAchievementComparisonUnit, unit)
     ns.Log("stats", "%s: requested Statistics for %s (%s)%s", why, key, unit, ok and "" or (" FAILED " .. tostring(err)))
     if not ok then pending = nil end
+    return ok
 end
 
 ns:On("INSPECT_ACHIEVEMENT_READY", function(guid)

@@ -687,6 +687,29 @@ do -- scanner: off does nothing; on notes nearby players, asks one per step, ski
     check(#M.errors == 0, "scanner: no errors")
 end
 
+do -- scanner: friendly nameplates switched on when scanning starts, never switched back; waits out combat
+    local M, ns = setup()
+    local cv, sets = { nameplateShowFriends = "0" }, 0
+    GetCVar = function(k) return cv[k] end
+    SetCVar = function(k, v) cv[k] = tostring(v); sets = sets + 1 end
+    ns.Scanner.SetOn(true)
+    check(cv.nameplateShowFriends == "1", "plates: friendly nameplates on while scanning")
+    ns.Scanner.SetOn(false)
+    check(cv.nameplateShowFriends == "1" and sets == 1, "plates: left on when stopped")
+    ns.Scanner.SetOn(true); ns.Scanner.SetOn(false)
+    check(sets == 1, "plates: already on is not touched")
+    cv.nameplateShowFriends = "0"
+    M.setCombat(true)
+    ns.Scanner.SetOn(true)
+    check(cv.nameplateShowFriends == "0", "plates: no change in combat")
+    M.setCombat(false)
+    M.fire("PLAYER_REGEN_ENABLED")
+    check(cv.nameplateShowFriends == "1", "plates: switched on after combat")
+    ns.Scanner.SetOn(false)
+    GetCVar, SetCVar = nil, nil
+    check(#M.errors == 0, "plates: no errors")
+end
+
 do -- minimap button clicks: left browser, right scanner on/off (+ window), shift options, shift-right hides
     local M, ns = setup()
     M.advance(1)

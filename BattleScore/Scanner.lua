@@ -24,8 +24,22 @@ ns:On("NAME_PLATE_UNIT_REMOVED", function(unit) plates[unit] = nil end)
 
 local function units()
     local list = {}
-    for u in pairs(plates) do list[#list + 1] = u end
-    table.sort(list)
+    -- every nameplate token that exists (the ADDED events can be missed, e.g. plates shown before load)
+    for i = 1, 40 do
+        local u = "nameplate" .. i
+        if plates[u] or UnitExists(u) then list[#list + 1] = u; plates[u] = true end
+    end
+    if C_NamePlate and C_NamePlate.GetNamePlates then
+        local ok, frames = pcall(C_NamePlate.GetNamePlates)
+        Scan.plateFrames = ok and type(frames) == "table" and #frames or -1
+        if ok and type(frames) == "table" then
+            for _, f in ipairs(frames) do
+                local u = f.namePlateUnitToken or (f.UnitFrame and f.UnitFrame.unit)
+                if type(u) == "string" and not plates[u] then list[#list + 1] = u; plates[u] = true end
+            end
+        end
+    end
+    list[#list + 1] = "target"; list[#list + 1] = "mouseover"; list[#list + 1] = "focus"
     if IsInRaid and IsInRaid() then
         for i = 1, 40 do list[#list + 1] = "raid" .. i end
     elseif IsInGroup and IsInGroup() then
@@ -49,8 +63,18 @@ end
 function Scan.Step()
     if not ns.db.scan.on or InCombatLockdown() or Scan.InInstance() then return end
     local now, ask, askUnit = GetTime(), nil, nil
+    local diag = now - (Scan.diagT or 0) >= 10
+    local c = diag and { units = 0, exist = 0, notPlayer = 0, noName = 0, ok = 0 } or nil
     for _, u in ipairs(units()) do
-        local group = not u:find("^nameplate")
+        if c then
+            c.units = c.units + 1
+            if UnitExists(u) then
+                c.exist = c.exist + 1
+                if not S.Bool(UnitIsPlayer(u)) then c.notPlayer = c.notPlayer + 1
+                elseif not ns.Util.FullName(u) then c.noName = c.noName + 1 else c.ok = c.ok + 1 end
+            end
+        end
+        local group = u:find("^party") or u:find("^raid")
         if group and UnitExists(u) and UnitPosition and UnitPosition(u) == nil then
             -- a group member whose position is hidden is inside an instance: off the list now
             local key = ns.Util.FullName(u)
@@ -71,8 +95,14 @@ function Scan.Step()
         end
     end
     if ask then
-        tried[ask] = now
-        ns.Stats.Request(askUnit, "scan")
+        -- only a request that went out (or found fresh data) counts as tried; a busy reader (hovering) means retry
+        if ns.Stats.Request(askUnit, "scan") then tried[ask] = now; Scan.asked = (Scan.asked or 0) + 1
+        else tried[ask] = now - Scan.RETRY + 5 end -- not sent (busy, out of range): back in 5 s, others go first
+    end
+    if c then
+        Scan.diagT = now
+        ns.Log("scan", "step: %d plate frames, %d tokens, %d exist, %d not players, %d unnamed, %d ok, asked %s",
+            Scan.plateFrames or -2, c.units, c.exist, c.notPlayer, c.noName, c.ok, tostring(ask))
     end
     Scan.CheckReopen() -- players we already knew (cached Statistics) count as finds too
     -- open window: redraw now and then so players who left drop off and "seen" times move
@@ -97,9 +127,24 @@ function Scan.SetOn(v)
     ns.Config:Set({ "scan", "on" }, v and true or false)
 end
 
+-- friendly nameplates are how the scanner sees your own faction: switched on when scanning starts if they are off,
+-- and left alone otherwise (never switched back). CVars can't change in combat, so that waits for combat to end.
+local CVAR = "nameplateShowFriends"
+function Scan.SyncPlates()
+    if not (GetCVar and SetCVar) or not ns.db.scan.on then Scan.platesPending = nil; return end
+    if InCombatLockdown() then Scan.platesPending = true; return end
+    Scan.platesPending = nil
+    if GetCVar(CVAR) ~= "1" then
+        SetCVar(CVAR, "1")
+        ns.Log("scan", "friendly nameplates switched on")
+    end
+end
+ns:On("PLAYER_REGEN_ENABLED", function() if Scan.platesPending then Scan.SyncPlates() end end)
+
 local ticker
 local function update()
     local on = ns.db.scan.on
+    Scan.SyncPlates()
     if on and not ticker then
         ticker = ns.Util.Ticker(Scan.INTERVAL, Scan.Step)
     elseif not on and ticker then
@@ -439,7 +484,7 @@ function Scan:Refresh()
     local found = Scan.Found()
     local n = 0
     for _ in pairs(Scan.seen) do n = n + 1 end
-    self.status:SetText(string.format("min %d  |  %d seen", ns.db.scan.min or 1800, n))
+    self.status:SetText(string.format("min %d  |  %d seen  |  %d read", ns.db.scan.min or 1800, n, Scan.asked or 0))
     self.box:SetDataProvider(CreateDataProvider(found), ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition)
     self.empty:SetShown(#found == 0)
     for _, p in ipairs(found) do Scan.notified[p.key] = true end
