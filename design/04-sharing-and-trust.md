@@ -20,6 +20,17 @@ Payload: LibSerialize, then LibDeflate, then addon-channel encoding. Nothing is 
 - **Group key** = map : hash(players). Two different ids with the same group key ending within 5 minutes are **two
   versions of one game**: a conflict. Repeated games with the same players are always further apart than that.
 
+## Flood protection (Comm.Receive, from WhatTheDamage's Share)
+| Limit | Value |
+|---|---|
+| Encoded message size | 16 KB (a real match message is 2–6 KB) |
+| Decompressed size | 64 KB (no zip bombs) |
+| Per sender, per 10 min | 40 messages, 160 KB; past that blocked until /reload |
+| All senders, per 10 min | 300 messages |
+| Decode queue | 64 messages or 512 KB, decoded one per frame, paused in combat |
+| Strings | player key ≤ 64, class ≤ 20, BG name ≤ 64, ≤ 8 objective categories |
+| Lists | ≤ 40 ids per have, ≤ 10 per want, ≤ 80 players per match |
+
 ## Rules (Store.AddMatch)
 1. Shape: types, team 0/1, numbers 0..1e9, ≤ 80 players, winner 0/1/nil. Malformed → strike.
 2. **Plausibility**: duration 1 min to 4 h; 1–40 per team; KB ≤ 300 per player; team KB ≤ enemy deaths + 10; team healing
