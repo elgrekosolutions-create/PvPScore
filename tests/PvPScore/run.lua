@@ -174,7 +174,7 @@ do
     ns.db.sync.friends = true
     M.comm.sent = {}
     ns.Comm.Announce()
-    M.advance(0.1)
+    M.advance(1)
     local dists = {}
     for _, s in ipairs(M.comm.sent) do dists[s.dist] = ns.Comm.Decode(s.text) end
     check(dists.GUILD and dists.GUILD.op == "have" and dists.GUILD.ch == "guild", "sync: announce to guild with its box")
@@ -182,7 +182,7 @@ do
     local id = next(PvPScoreDB.matches)
     M.comm.sent = {}
     M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "want", ch = "friends", ids = { id } }), "WHISPER", "Friend-A")
-    M.advance(0.1)
+    M.advance(1)
     local sent = M.comm.sent[1]
     local msg = sent and ns.Comm.Decode(sent.text)
     check(msg and msg.op == "match" and msg.ch == "friends" and sent.target == "Friend-A" and #msg.m.players == 10,
@@ -194,20 +194,20 @@ do
     M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "have", ch = "party", ids = { "x:1" } }), "PARTY", "Friend-A")
     M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "have", ch = "friends", ids = { "x:2" } }), "WHISPER", "Stranger-Z")
     M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "have", ch = "party", ids = { "x:3" } }), "GUILD", "Friend-A")
-    M.advance(0.1)
+    M.advance(1)
     check(#M.comm.sent == 0, "sync: unticked box, non-friend and mismatched box all ignored")
 
     -- a friend has a match we lack
     M.comm.sent = {}
     M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "have", ch = "guild", ids = { "other:1", id } }), "GUILD", "Friend-B")
-    M.advance(0.1)
+    M.advance(1)
     local want = M.comm.sent[1] and ns.Comm.Decode(M.comm.sent[1].text)
     check(want and want.op == "want" and want.ch == "guild" and #want.ids == 1 and want.ids[1] == "other:1",
         "sync: asks only for missing ids")
     local new = { t = time() - 100, map = 1, dur = 900, winner = 0, players = join(team(0, 5, 900, 0, "n"), team(1, 5, 500, 0, "o")) }
     new.players[2].key = "Friend-B" -- the sender played in it
     M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", ch = "friends", m = new }), "WHISPER", "Friend-B")
-    M.advance(3)
+    M.advance(6)
     check(ns.Store.MatchCount() == 2 and ns.Store.Get("n1") and ns.Store.Get("n1").team > 1500, "sync: received match counted")
     M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", ch = "friends", m = new }), "WHISPER", "Friend-C")
     check(ns.Store.MatchCount() == 2, "sync: same match from a second friend counted once")
@@ -473,6 +473,31 @@ do -- browser history: per-match rating changes
     check(ns.Browser.Delta(12.4):find("%+12") and ns.Browser.Delta(-3.6):find("%-4") and ns.Browser.Delta(0.2):find("±0"),
         "history: +/- formatting")
     check(#M.errors == 0, "history: no errors")
+end
+
+do -- sync never runs in or right after combat, and is spaced out
+    local M, ns = setup()
+    local C = ns.Comm
+    local ran = {}
+    M.setCombat(true)
+    M.fire("PLAYER_REGEN_DISABLED")
+    for i = 1, 5 do C.Job("t" .. i, function() ran[#ran + 1] = M.now end) end
+    M.advance(3)
+    check(#ran == 0, "calm: nothing runs in combat")
+    M.setCombat(false)
+    M.fire("PLAYER_REGEN_ENABLED")
+    M.advance(C.CALM - 1)
+    check(#ran == 0, "calm: nothing runs in the seconds after combat")
+    M.advance(1.2)
+    check(#ran >= 1 and #ran < 5, "calm: jobs start after the calm period, not all at once")
+    M.advance(2)
+    check(#ran == 5, "calm: all jobs done")
+    local spaced = true
+    for i = 2, #ran do if ran[i] - ran[i - 1] < C.SPACING - 0.01 then spaced = false end end
+    check(spaced, "calm: jobs spaced at least " .. C.SPACING .. " s apart")
+    for i = 1, C.MAX_JOBS + 5 do C.Job("fill", function() end) end
+    check(C.Pending() == C.MAX_JOBS, "calm: queue capped")
+    check(#M.errors == 0, "calm: no errors")
 end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

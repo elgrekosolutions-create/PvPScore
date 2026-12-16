@@ -14,6 +14,16 @@ under the same box, so a box only ever syncs when both sides ticked it.
 | `match` | WHISPER | box, t, map, name, dur, winner, players (scoreboard only; receivers compute every rating) |
 Payload: LibSerialize, then LibDeflate, then addon-channel encoding. Nothing is sent in combat.
 
+## Calm-time job queue (no lag, nothing in combat)
+Every sync step runs as a job on one queue (Comm.Job): encoding and sending, decoding and storing a received
+message, announcing, and the recompute after received matches.
+- Nothing runs in combat (`InCombatLockdown`, `UnitAffectingCombat("player")`) or within **10 s after combat** ends.
+- At most **one job every 0.15 s**, so a burst of 40 messages spreads over ~6 s instead of one frame.
+- Received matches trigger one batched recompute 5 s after the last one (then waits for calm like the rest).
+- Queue capped at 200 jobs; a job taking > 8 ms is logged with its duration.
+- Incoming messages during combat are only size and rate checked and parked (≤ 64, ≤ 512 KB) until calm.
+- Bandwidth: AceComm sends at BULK priority through ChatThrottleLib, behind all normal chat.
+
 ## Identity
 - **Match id** = map : winner : hash(players) : ΣKB : Σdeaths : Σdamage : Σhealing. Every client that saw the same
   scoreboard computes the same id, so a match from five friends counts once (each is recorded as a confirmation).

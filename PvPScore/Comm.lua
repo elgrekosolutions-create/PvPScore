@@ -34,6 +34,51 @@ local AceComm = LibStub("AceComm-3.0", true)
 local LS = LibStub("LibSerialize", true)
 local LD = LibStub("LibDeflate", true)
 
+-- ------------------------------------------------------------------ calm-time job queue
+-- Every sync step (encode + send, decode + store, recompute) runs here: never in combat, never within
+-- Comm.CALM seconds after combat, and at most one job every Comm.SPACING seconds, so syncing can't cause lag.
+Comm.CALM = 10
+Comm.SPACING = 0.15
+Comm.MAX_JOBS = 200
+local jobs, lastCombat, nextAt = {}, -math.huge, 0
+
+function Comm.Calm()
+    if InCombatLockdown() or UnitAffectingCombat("player") then return false end
+    return GetTime() - lastCombat >= Comm.CALM
+end
+
+local runner = CreateFrame("Frame")
+runner:Hide()
+runner:SetScript("OnUpdate", function(self)
+    if #jobs == 0 then self:Hide(); return end
+    local now = GetTime()
+    if now < nextAt or not Comm.Calm() then return end
+    nextAt = now + Comm.SPACING
+    local job = table.remove(jobs, 1)
+    local t0 = debugprofilestop and debugprofilestop()
+    xpcall(job.fn, ns.OnError)
+    if t0 then
+        local ms = debugprofilestop() - t0
+        if ms > 8 then ns.Log("comm", "sync job %s took %.1f ms", job.name, ms) end
+    end
+end)
+
+--- Queue a sync job. Returns false when the queue is full (the job is dropped).
+function Comm.Job(name, fn)
+    if #jobs >= Comm.MAX_JOBS then
+        ns.Log("comm", "sync queue full, dropped %s", name)
+        return false
+    end
+    jobs[#jobs + 1] = { name = name, fn = fn }
+    runner:Show()
+    return true
+end
+
+function Comm.Pending() return #jobs end
+
+ns:On("PLAYER_REGEN_DISABLED", function() lastCombat = GetTime() end)
+ns:On("PLAYER_REGEN_ENABLED", function() lastCombat = GetTime() end)
+
 function Comm.Encode(t)
     return LD:EncodeForWoWAddonChannel(LD:CompressDeflate(LS:Serialize(t)))
 end
@@ -100,7 +145,7 @@ function Comm.Send(msg, dist, target)
     msg.v = Comm.PROTOCOL
     local text = Comm.Encode(msg)
     ns.Log("comm", "send %s [%s] to %s%s (%d bytes)", msg.op, msg.ch, dist, target and (" " .. target) or "", #text)
-    ns.Util.Queue(function()
+    Comm.Job("send " .. msg.op, function()
         local ok, err = pcall(Comm.SendCommMessage, Comm, Comm.PREFIX, text, dist, target, "BULK")
         if not ok then ns.Log("comm", "send failed on %s: %s", dist, err) end
     end)
@@ -149,9 +194,12 @@ local recalcPending
 local function recalcSoon()
     if recalcPending then return end
     recalcPending = true
-    C_Timer.After(2, function()
-        recalcPending = false
-        ns.Util.Queue(ns.Store.Recalc)
+    -- batched: many received matches = one recompute, after they are all stored
+    C_Timer.After(5, function()
+        Comm.Job("recalc", function()
+            recalcPending = false
+            ns.Store.Recalc()
+        end)
     end)
 end
 
@@ -208,7 +256,7 @@ function Comm.Receive(prefix, text, dist, sender)
         return
     end
     pending.n, pending.bytes = pending.n + 1, pending.bytes + #text
-    ns.Util.Queue(function()
+    Comm.Job("receive", function()
         pending.n, pending.bytes = pending.n - 1, pending.bytes - #text
         Comm.OnMessage(prefix, text, dist, sender)
     end)
@@ -258,5 +306,6 @@ if AceComm then
     Comm:RegisterComm(Comm.PREFIX, function(...) Comm.Receive(...) end)
 end
 
-ns:On("PLAYER_ENTERING_WORLD", function() C_Timer.After(10, function() Comm.Announce() end) end)
-ns:On("ID_MATCH", function() C_Timer.After(1, function() Comm.Announce(true) end) end) -- bg box: right after the end
+ns:On("PLAYER_ENTERING_WORLD", function() C_Timer.After(10, function() Comm.Job("announce", Comm.Announce) end) end)
+-- bg box: right after the end (still waits for calm)
+ns:On("ID_MATCH", function() C_Timer.After(1, function() Comm.Job("announce bg", function() Comm.Announce(true) end) end) end)
