@@ -2,32 +2,39 @@
 
 GearScore-style PvP rating on players. Everything is read out of combat.
 
-## Model (Rating.lua, pure Lua)
-- final = team + perf. Base 1500 = yellow. Colour ladder: 900 grey, 1200 white, 1500 yellow, 1700 green,
-  1900 blue, 2100 purple, 2300 orange, 2500 red (interpolated).
-- team = Seed(BG won, BG played from Statistics) + Elo deltas from shared BGs.
-  Seed pulls toward 50% with 20 phantom games; spread ±400. Elo K 6 → 24 over the first 40 known games.
-- perf = moving offset (±300 cap). Per match score from output (damage share + healing share),
-  killing blows, deaths and objectives (sum of the BG's own stat columns), each against the match mean.
-  Weight = duration (full at 10 min) × size (n/(n+10)). First match moves 1/8 of the way.
-- Split shown in tooltip: "Win rate" (light blue) and "Performance" (green/red).
+## Model (Rating.lua, pure Lua) — v2, agreed 2026-12-16
+- final = (win rate + performance) / 2; both 1500 at neutral. Colour ladder: 900 grey, 1200 white, 1500 yellow,
+  1750 green, 2000 blue, 2200 purple, 2400 orange (gladiator), 2600 red.
+- Win rate = 1500 + 1300·tanh((w' − 0.5) / 0.188), w' = 0.5 + (w − 0.5)·min(1, games/100). 66% of 100 → 2400.
+  wins/games = Statistics (won/played) + shared BGs after the Statistics were read.
+- Match score per player:
+  D = damage / own team damage × team size; H = healing / ENEMY team damage × team size (1.0 = fair share).
+  out = D + H (hybrids get both; works with no healers on either side).
+  score = 0.6·log2(out) + 0.15·log2((kb+1)/(mean+1)) + 0.15·log2((meanDeaths+1)/(deaths+1))
+          + 0.1·log2((obj+1)/(meanObj+1)) [if the BG has objectives]; each term clipped ±2.
+  Match weight = min(1, duration/10 min), floor 0.2.
+- Performance = 1500 + 1300·tanh(avg/1.2)·min(1, Σweights/10); avg over the newest 10 matches, weight 0.9^age.
+- `tools\bin\lua5.1.exe tools\scenarios.lua` prints sample outputs.
 
-## Data sources
-- Own statistics: GetStatistic(839 played, 840 won). Confirmed on Forever 1.60.1 by PvP Stats & History.
-- Others: SetAchievementComparisonUnit + GetComparisonStatistic on mouseover/target. NOT yet confirmed in game.
-- Scoreboard: C_PvP.GetScoreInfo after PVP_MATCH_COMPLETE (numbers readable after the end; PSH saw 0 secrets).
+## Data (Store.lua, schema 2)
+- Source of truth: db.stats (Statistics), db.matches (scoreboards), db.summaries (folded matches). db.players is derived.
+- Over 300 matches the oldest are folded into per-player summaries {n, w, t1, last 10 scores}: same rating, ids kept
+  in db.folded so they can't be re-added. Summaries keep scores computed with the formula at fold time.
+- Match id = map:winner:hash(players):ΣKB:Σdeaths:Σdmg:Σheal, identical on every client that saw the scoreboard.
+- v1 → v2 migration: kept Statistics, dropped derived numbers (rebuilt from matches).
+
+## Sharing (Comm.lua)
+AceComm prefix PvPScore1, LibSerialize + LibDeflate. have (recent 40 ids) → GUILD / PARTY / RAID after login and
+when leaving a BG; want (≤10 missing) and match by whisper. Matches validated, stored with src = sender.
+`/pvps share off` disables. Not yet: BNet friends, trust filtering per source.
 
 ## Dev seed
 `tools\bin\lua5.1.exe tools\backtest.lua "<WTF>\SavedVariables\PvPStatsHistory.lua" data\PvPScore\DevSeed.lua`
-deploy.bat appends data/<Addon>/DevSeed.lua to the installed Build.lua (dev installs only). Imported once per seed id;
-existing players are never overwritten.
-Backtest 2026-12-16: 27 matches, 628 players (56 seen twice+). Winner prediction 67% / log loss 0.676 (mostly from
-the user's own strong record, not real signal yet). Performance repeat correlation 0.60 over 113 pairs.
+→ match records + own Statistics, appended to the installed Build.lua by deploy.bat (dev only), imported once per id.
+Backtest 2026-12-16: Athrana 2248 (win rate 2079 from 26/34, performance 2418). Winner prediction from past matches
+is worse than a coin flip (log loss 0.94): team averages are dominated by healers and by the user's own duo.
+Fine for a player score; not a match predictor.
 
 ## To confirm in game
-- Comparison statistics for other players arrive (mouse over someone nearby, /pvps with them targeted).
-- Tooltip lines; character/inspect window label position (anchored bottom-left of CharacterModelScene / InspectModelFrame).
-- PVP_MATCH_COMPLETE args and C_PvP.GetActiveMatchDuration on Forever.
-
-## Open
-- Sharing ratings between users (AceComm), settings panel, nameplate display.
+- Other players' Statistics via achievement comparison. Tooltip, character/inspect label positions.
+- PVP_MATCH_COMPLETE args, C_PvP.GetActiveMatchDuration. Addon messages to GUILD/WHISPER on Forever.

@@ -7,16 +7,13 @@ local D = {}
 ns.Display = D
 
 function D.ScoreText(r)
-    local f = R.Final(r)
-    return string.format("|c%s%d|r", R.Hex(R.Color(f)), f + 0.5)
+    return R.Colored(r.final)
 end
 
 function D.SplitText(r)
     local c = R.SPLIT
-    local perf = r.perf or 0
-    local pc = perf >= 0.5 and c.up or (perf <= -0.5 and c.down or c.even)
-    return string.format("|c%sWin rate|r |c%s%d|r  |c%sPerformance|r |c%s%+d|r  |c%s(%d BGs)|r",
-        c.label, c.team, R.Team(r) + 0.5, c.label, pc, perf + (perf >= 0 and 0.5 or -0.5), c.label, R.Known(r))
+    return string.format("|c%sWin rate|r %s  |c%sPerformance|r %s  |c%s(%d BGs, %d rated)|r",
+        c.team, R.Colored(r.team), c.perf, R.Colored(r.perf), c.label, r.games or 0, r.pn or 0)
 end
 
 local function unitRecord(unit)

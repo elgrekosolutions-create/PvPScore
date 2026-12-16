@@ -1,4 +1,4 @@
--- Match: reads the battleground scoreboard when a match ends and feeds it to the rating.
+-- Match: reads the battleground scoreboard when a match ends and stores it as a match record.
 -- Scoreboard numbers are readable once the match is complete (PvP Stats & History saw no secrets there);
 -- anything secret is skipped through ns.Secret anyway.
 local _, ns = ...
@@ -7,8 +7,7 @@ local S, R = ns.Secret, ns.Rating
 local Match = {}
 ns.Match = Match
 
-local READS = { 1, 3, 6 } -- seconds after the end; the last read applies the best one
-local KEEP = 60           -- remembered match ids (no double counting after /reload)
+local READS = { 1, 3, 6 } -- seconds after the end; the last read stores the fullest one
 
 local function inBattleground()
     local _, t = IsInInstance()
@@ -33,7 +32,7 @@ local function keyOf(name)
     return name
 end
 
---- Reads the scoreboard into { dur, players = { {key, team, dmg, heal, kb, deaths, obj, class} } }.
+--- Reads the scoreboard: { players = { {key, team, dmg, heal, kb, deaths, obj, class} }, secret = count }
 function Match.Read()
     local n = S.Num((select(2, S.Call(GetNumBattlefieldScores)))) or 0
     local players, seen, secret = {}, {}, 0
@@ -62,38 +61,30 @@ local function duration(evDuration)
         local d = S.Num((select(2, S.Call(C_PvP.GetActiveMatchDuration))))
         if d and d > 0 then return d end
     end
-    if S.Num(evDuration) and evDuration > 0 then return evDuration end
+    local e = S.Num(evDuration)
+    if e and e > 0 then return e end
     local m = PvPScoreCharDB.match
     return m and m.start and (time() - m.start) or 0
 end
 
-function Match.Apply(m, winner)
-    local db = PvPScoreDB
+function Match.Store(m, winner, dur)
     local cur = PvPScoreCharDB.match
     if cur and cur.done then return false end
-    local id = string.format("%s:%d", tostring(cur and cur.map or "?"), cur and cur.start or time())
-    for _, v in ipairs(db.matches) do if v == id then return false end end
-    table.insert(db.matches, id)
-    while #db.matches > KEEP do table.remove(db.matches, 1) end
-
-    local function get(k)
-        return ns.Store.Get(k, true)
-    end
+    local rec = {
+        t = time(), map = cur and cur.map, name = cur and cur.name, dur = dur, winner = winner, players = m.players,
+    }
     local me = ns.Util.FullName("player")
-    local before = me and db.players[me] and R.Final(db.players[me])
-    R.ApplyMatch(m, winner, get)
-    for _, p in ipairs(m.players) do
-        local r = db.players[p.key]
-        r.class = r.class or p.class
-        r.t = time()
-    end
+    local before = me and ns.Store.Get(me)
+    before = before and before.final or R.BASE
+    if not ns.Store.AddMatch(rec, "self") then return false end
     PvPScoreCharDB.match = { done = true, map = cur and cur.map, start = cur and cur.start }
-    if me and db.players[me] then
-        local after = R.Final(db.players[me])
-        print(string.format("|cffffd100PvPScore|r match rated (%d players). You: |c%s%d|r (%+d)", #m.players,
-            R.Hex(R.Color(after)), after + 0.5, after - (before or R.BASE) + 0.5))
+    ns.Store.Recalc()
+    local after = me and ns.Store.Get(me)
+    if after then
+        print(string.format("|cffffd100PvPScore|r match recorded (%d players). You: %s (%+d)", #m.players,
+            R.Colored(after.final), math.floor(after.final - before + 0.5)))
     end
-    ns:Fire("ID_MATCH", m)
+    ns:Fire("ID_MATCH", rec)
     return true
 end
 
@@ -111,8 +102,9 @@ ns:On("PVP_MATCH_COMPLETE", function(evWinner, evDuration)
                 finishing = false
                 local winner = S.Num((select(2, S.Call(GetBattlefieldWinner)))) or S.Num(evWinner)
                 if winner ~= 0 and winner ~= 1 then winner = nil end
-                best.dur = duration(evDuration)
-                if #best.players >= 2 then xpcall(function() Match.Apply(best, winner) end, ns.OnError) end
+                if #best.players >= 2 then
+                    xpcall(function() Match.Store(best, winner, duration(evDuration)) end, ns.OnError)
+                end
             end
         end)
     end
@@ -121,10 +113,10 @@ end)
 -- remember when the match started (survives /reload)
 ns:On("PLAYER_ENTERING_WORLD", function()
     if inBattleground() then
-        local _, _, _, _, _, _, _, mapID = GetInstanceInfo()
+        local name, _, _, _, _, _, _, mapID = GetInstanceInfo()
         local m = PvPScoreCharDB.match
         if not m or m.map ~= mapID or time() - (m.start or 0) > 3 * 3600 then
-            PvPScoreCharDB.match = { map = mapID, start = time() }
+            PvPScoreCharDB.match = { map = mapID, name = S.Str(name), start = time() }
         end
     else
         PvPScoreCharDB.match = nil

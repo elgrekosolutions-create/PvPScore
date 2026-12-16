@@ -14,5 +14,6 @@ Rating.lua
 Store.lua
 Stats.lua
 Match.lua
+Comm.lua
 Display.lua
 Slash.lua

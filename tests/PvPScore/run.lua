@@ -8,51 +8,84 @@ local function check(cond, msg)
 end
 local function near(a, b, eps) return math.abs(a - b) <= (eps or 0.5) end
 
+local function team(t, n, dmg, heal, prefix)
+    local ps = {}
+    for i = 1, n do ps[i] = { key = prefix .. i, team = t, dmg = dmg, heal = heal, kb = 2, deaths = 3, obj = 1 } end
+    return ps
+end
+local function join(a, b) local o = {} for _, p in ipairs(a) do o[#o + 1] = p end for _, p in ipairs(b) do o[#o + 1] = p end return o end
+
 -- ---------------------------------------------------------------- pure math
 do
     local R = dofile("PvPScore/Rating.lua")
-    check(R.Seed(0, 0) == 1500, "seed: no games = base")
-    check(near(R.Seed(5, 10), 1500), "seed: 50% = base")
-    check(R.Seed(3, 3) < 1560, "seed: 3/3 stays close to base (lucky streak)")
-    check(R.Seed(300, 300) > 1850, "seed: 300/300 is high")
-    check(R.Seed(0, 300) < 1150, "seed: 0/300 is low")
-    check(R.K(0) < R.K(100), "K grows with known games")
+    check(R.TeamRating(0, 0) == 1500, "win rate: no games = 1500")
+    check(near(R.TeamRating(50, 100), 1500), "win rate: 50% = 1500")
+    check(near(R.TeamRating(66, 100), 2400, 5), "win rate: 66% of 100 = 2400")
+    check(R.TeamRating(3, 3) < 1620, "win rate: 3/3 stays close to 1500")
+    check(R.TeamRating(34, 100) < 700, "win rate: 34% of 100 is low")
 
     local r, g = R.Color(1500)
     check(near(r, 1, 0.01) and near(g, 0.82, 0.01), "colour: 1500 is yellow")
-    local _, g7, b7 = R.Color(1700)
-    check(g7 > 0.9 and b7 < 0.1, "colour: 1700 is green")
+    check(near(R.Final(2400, 1600), 2000), "final = average")
 
-    local players = {}
-    for i = 1, 10 do
-        players[i] = { key = "p" .. i, team = i <= 5 and 0 or 1, dmg = 10000, heal = 1000, kb = 2, deaths = 3, obj = 1 }
+    -- top healer: healing share of ENEMY damage
+    local a = join(team(0, 8, 30000, 2000, "d"), team(0, 2, 6000, 45000, "h"))
+    a[9].heal = 80000
+    local b = join(team(1, 8, 30000, 2000, "e"), team(1, 2, 6000, 45000, "eh"))
+    local sc = R.MatchScores({ dur = 900, players = join(a, b) })
+    check(sc.h1.H > 3 and sc.h1.s > 1, "healer: top healer scores high from healing / enemy damage")
+    check(sc.h1.s > sc.d1.s, "healer: beats an average dps")
+
+    -- enemy has no healer: our healer still rated, nothing divides by zero
+    local c = join(team(0, 9, 30000, 0, "d"), team(0, 1, 5000, 70000, "h"))
+    local sc2 = R.MatchScores({ dur = 900, players = join(c, team(1, 10, 28000, 0, "e")) })
+    check(sc2.h1 and sc2.h1.s > 0.5 and sc2.e1.H == 0, "no enemy healer: healer rated, enemy H = 0")
+
+    -- hybrid gets credit for both
+    local hy = join(team(0, 9, 28000, 0, "d"), { { key = "hyb", team = 0, dmg = 40000, heal = 35000, kb = 2, deaths = 3, obj = 1 } })
+    local sc3 = R.MatchScores({ dur = 900, players = join(hy, team(1, 10, 30000, 0, "e")) })
+    check(sc3.hyb.D > 1.2 and sc3.hyb.H > 1.0 and sc3.hyb.s > sc3.d1.s, "hybrid: damage + healing both count")
+
+    -- enemy team deals no damage at all
+    local sc4 = R.MatchScores({ dur = 900, players = join(team(0, 5, 100, 100, "x"), team(1, 5, 0, 0, "y")) })
+    check(sc4.x1 and sc4.x1.H == 0 and sc4.y1.D == 0, "no enemy damage: no division by zero")
+
+    -- performance: last 10, newest weighs most; few matches move little
+    local e = {}
+    for i = 1, 20 do e[i] = { s = i <= 10 and 1.0 or -1.0, w = 1, t = i } end
+    check(R.PerfRating(e) < 800, "perf: only the last 10 count (old good ones forgotten)")
+    check(near(R.PerfRating({ { s = 1.2, w = 1, t = 1 } }), 1599, 3), "perf: one great match = ~1600")
+    check(R.PerfRating({ { s = 1.2, w = 0.4, t = 1 } }) < 1550, "perf: short match moves less")
+    local mixed = { { s = -1, w = 1, t = 1 }, { s = 1, w = 1, t = 2 } }
+    check(R.PerfRating(mixed) > 1500, "perf: newest weighs more")
+
+    -- folding keeps the rating the same
+    local ms = {}
+    for i = 1, 15 do
+        local ps = join(team(0, 5, 1000 + i * 100, 500, "a"), team(1, 5, 1000, 500, "b"))
+        ms[i] = { t = i * 1000, dur = 900, winner = i % 3 == 0 and 1 or 0, players = ps }
     end
-    players[1].dmg, players[1].kb, players[1].deaths, players[1].obj = 40000, 9, 0, 4
-    players[10].dmg, players[10].kb, players[10].deaths, players[10].obj = 1000, 0, 9, 0
-    local recs = {}
-    local function get(k) recs[k] = recs[k] or R.New(); return recs[k] end
-    local e0 = R.ApplyMatch({ dur = 900, players = players }, 0, get)
-    check(near(e0, 0.5, 0.001), "match: equal teams predicted 50/50")
-    check(recs.p1.perf > 10 and recs.p10.perf < -10, "match: star gains perf, weak loses it")
-    check(recs.p1.perf < 60, "match: first match moves perf only a little")
-    check(recs.p2.delta > 0 and recs.p7.delta < 0, "match: winners gain, losers drop")
-    check(recs.p2.delta < 5, "match: few games = small team change")
+    local full = R.Recalc({}, {}, ms)
+    local sums, rest = {}, {}
+    for i = 1, 15 do if i <= 8 then R.Fold(sums, ms[i]) else rest[#rest + 1] = ms[i] end end
+    local folded = R.Recalc({}, sums, rest)
+    check(near(full.a1.final, folded.a1.final, 0.01) and near(full.b3.final, folded.b3.final, 0.01),
+        "fold: summary entry gives the same score as the full history")
+    check(full.a1.games == 15 and folded.a1.games == 15, "fold: games kept")
 
-    local vet, new = R.New(), R.New()
-    vet.seedW, vet.seedG = 100, 200
-    R.ApplyMatch({ dur = 900, players = { { key = "v", team = 0 }, { key = "n", team = 0 }, { key = "x", team = 1 } } }, 0,
-        function(k) if k == "v" then return vet elseif k == "n" then return new end return R.New() end)
-    check(vet.delta > new.delta, "match: veteran K bigger than newcomer K")
+    -- Statistics read later already include earlier matches
+    local st = { a1 = { w = 60, g = 100, t = 10000 } }
+    check(R.Recalc(st, {}, ms).a1.games == 100 + 5, "stats: only matches after the read are added")
 
-    local _, wLong = R.Performance({ dur = 1200, players = players })
-    local _, wShort = R.Performance({ dur = 120, players = players })
-    check(wShort < wLong, "match: short match weighs less")
+    check(R.MatchId(ms[1]) == R.MatchId({ map = ms[1].map, winner = ms[1].winner, players = ms[1].players }),
+        "id: same scoreboard -> same id")
+    check(R.MatchId(ms[1]) ~= R.MatchId(ms[2]), "id: different matches differ")
 end
 
 -- ---------------------------------------------------------------- addon in the mock client
 local function setup(opts)
     package.loaded.wowmock = nil
-    PvPScoreDB, PvPScoreCharDB = nil, nil
+    PvPScoreDB, PvPScoreCharDB = opts and opts.db or nil, nil
     local M = require("wowmock")
     time = function() return math.floor(M.now) end
     M.unit("player", { name = "Me", guid = "Player-1-0001", level = 60, health = 5000, max = 5000, isPlayer = true })
@@ -60,10 +93,12 @@ local function setup(opts)
     M.stats = { [839] = "34", [840] = "26" }
     GetStatistic = function(id) return M.stats[id] end
     IsInInstance = function() return false, "none" end
+    IsInGuild = function() return true end
     local ns = M.loadAddon("PvPScore", "PvPScore")
     if opts and opts.seed then
         ns.devInstall = true
-        ns.devSeed = { id = 7, players = { ["Old-Friend"] = { seedW = 1, seedG = 2, delta = 3, perf = 10, perfN = 1, n = 1, w = 1 } } }
+        ns.devSeed = { id = 7, stats = { ["Old-Friend"] = { w = 1, g = 2, t = 0 } },
+            matches = { { t = 500, dur = 900, winner = 0, players = join(team(0, 3, 100, 0, "s"), team(1, 3, 100, 0, "t")) } } }
     end
     M.boot("PvPScore")
     M.advance(4)
@@ -72,31 +107,35 @@ end
 
 do
     local M, ns = setup()
-    check(ns.db ~= nil, "loads: db created")
-    check(#M.errors == 0, "loads: no Lua errors")
-    check(PvPScoreDB.schema == 1, "loads: fresh install at current schema")
-    local me = PvPScoreDB.players["Me-Surname"]
-    check(me and me.seedG == 34 and me.seedW == 26, "stats: own Statistics seed read at login")
+    check(ns.db ~= nil and #M.errors == 0, "loads without errors")
+    check(PvPScoreDB.schema == 2, "fresh install at current schema")
+    check(PvPScoreDB.stats["Me-Surname"] and PvPScoreDB.stats["Me-Surname"].g == 34, "own Statistics read at login")
+    check(ns.Store.Get("Me-Surname") and ns.Store.Get("Me-Surname").team > 1500, "own score derived")
     check(ns.Stats.Parse("--") == 0 and ns.Stats.Parse("1,234") == 1234 and ns.Stats.Parse(M.secret()) == nil,
-        "stats: parse '--', thousands, secret")
+        "parse '--', thousands, secret")
 end
 
 do
     local M = setup({ seed = true })
-    check(PvPScoreDB.players["Old-Friend"] and PvPScoreDB.players["Old-Friend"].perf == 10, "dev seed: imported")
-    check(PvPScoreDB.devSeed == 7, "dev seed: id remembered")
-    check(#M.errors == 0, "dev seed: no Lua errors")
+    check(PvPScoreDB.stats["Old-Friend"] and PvPScoreDB.players.s1, "dev seed: stats + matches imported")
+    check(#M.errors == 0, "dev seed: no errors")
 end
 
-do -- end of a battleground
-    local M, ns = setup()
+do -- v1 -> v2 migration keeps Statistics
+    local M = setup({ db = { profile = {}, schema = 1, players = { ["X-Y"] = { seedW = 7, seedG = 10, statT = 5, delta = 3 } } } })
+    check(PvPScoreDB.schema == 2 and PvPScoreDB.stats["X-Y"].g == 10 and PvPScoreDB.players["X-Y"].delta == nil,
+        "migration v1->v2: Statistics kept, derived values rebuilt")
+    check(#M.errors == 0, "migration: no errors")
+end
+
+local function battleground(M)
     local board = {}
     for i = 1, 10 do
         board[i] = { name = i == 1 and "Me" or ("P" .. i .. "-X"), faction = i <= 5 and 1 or 0, damageDone = 10000,
             healingDone = 500, killingBlows = 2, deaths = 2, classToken = "MAGE", stats = { { pvpStatID = 1, pvpStatValue = 1 } } }
     end
-    board[1].damageDone, board[1].killingBlows, board[1].deaths = 30000, 8, 0
-    board[10].damageDone = M.secret() -- a secret number is skipped, not crashed on
+    board[1].healingDone, board[1].deaths = 40000, 0
+    board[10].damageDone = M.secret()
     GetNumBattlefieldScores = function() return #board end
     C_PvP = { GetScoreInfo = function(i) return board[i] end }
     GetBattlefieldWinner = function() return 1 end
@@ -104,18 +143,63 @@ do -- end of a battleground
     GetInstanceInfo = function() return "Warsong Gulch", "pvp", 0, "", 10, 0, false, 489 end
     M.fire("PLAYER_ENTERING_WORLD", false, false)
     M.advance(900)
-    local before = ns.Rating.Final(PvPScoreDB.players["Me-Surname"])
     M.fire("PVP_MATCH_COMPLETE", 1, 900)
     M.advance(7)
-    local me = PvPScoreDB.players["Me-Surname"]
-    check(me.n == 1 and me.w == 1, "bg: win counted for me")
-    check(ns.Rating.Final(me) > before, "bg: my score went up after a good win")
-    check(PvPScoreDB.players["P7-X"] and PvPScoreDB.players["P7-X"].delta < 0, "bg: losers dropped")
-    check(#M.errors == 0, "bg: no Lua errors (secret value skipped)")
-    for _, e in ipairs(M.errors) do print("    " .. tostring(e)) end
+end
+
+do
+    local M, ns = setup()
+    local before = ns.Store.Get("Me-Surname").final
+    battleground(M)
+    local me = ns.Store.Get("Me-Surname")
+    check(ns.Store.MatchCount() == 1, "bg: match stored")
+    check(me.final > before and me.pn == 1, "bg: my score rose after a good win")
+    check(ns.Store.Get("P7-X") and ns.Store.Get("P7-X").team < 1500, "bg: losers below 1500")
+    check(#M.errors == 0, "bg: no errors (secret skipped)")
     M.fire("PVP_MATCH_COMPLETE", 1, 900)
     M.advance(7)
-    check(me.n == 1, "bg: no double count")
+    check(ns.Store.MatchCount() == 1, "bg: no double count")
+
+    -- sharing: leave the BG, announce, a friend asks for it, we send it
+    IsInInstance = function() return false, "none" end
+    M.comm.sent = {}
+    ns.Comm.Announce()
+    M.advance(0.1)
+    local have = M.comm.sent[1]
+    check(have and have.dist == "GUILD" and ns.Comm.Decode(have.text).op == "have", "share: announce to guild")
+    local id = next(PvPScoreDB.matches)
+    M.comm.sent = {}
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "want", ids = { id } }), "WHISPER", "Friend-A")
+    M.advance(0.1)
+    local sent = M.comm.sent[1]
+    local msg = sent and ns.Comm.Decode(sent.text)
+    check(msg and msg.op == "match" and sent.target == "Friend-A" and #msg.m.players == 10, "share: match sent on request")
+
+    -- a friend sends a new match: stored with its source and recomputed
+    M.comm.sent = {}
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "have", ids = { "other:1", id } }), "GUILD", "Friend-B")
+    M.advance(0.1)
+    local want = M.comm.sent[1] and ns.Comm.Decode(M.comm.sent[1].text)
+    check(want and want.op == "want" and #want.ids == 1 and want.ids[1] == "other:1", "share: asks only for missing ids")
+    local new = { t = time() - 100, map = 1, dur = 900, winner = 0, players = join(team(0, 5, 900, 0, "n"), team(1, 5, 500, 0, "o")) }
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", m = new }), "WHISPER", "Friend-B")
+    M.advance(3)
+    check(ns.Store.MatchCount() == 2 and ns.Store.Get("n1") and ns.Store.Get("n1").team > 1500, "share: received match counted")
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", m = new }), "WHISPER", "Friend-C")
+    check(ns.Store.MatchCount() == 2, "share: same match from a second friend ignored")
+    local bad = { t = time(), players = { { key = "z", team = 5 }, { key = "y", team = 0 } } }
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", m = bad }), "WHISPER", "Friend-D")
+    M.deliver(ns.Comm.PREFIX, "garbage", "WHISPER", "Friend-D")
+    check(ns.Store.MatchCount() == 2 and #M.errors == 0, "share: bad data rejected without errors")
+
+    -- compaction leaves a summary in place of erased matches
+    local score = ns.Store.Get("n1").final
+    ns.Store.Compact(0)
+    ns.Store.Recalc()
+    check(ns.Store.MatchCount() == 0 and PvPScoreDB.summaries.n1 and near(ns.Store.Get("n1").final, score, 0.01),
+        "compact: summaries replace matches, same score")
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", m = new }), "WHISPER", "Friend-E")
+    check(ns.Store.MatchCount() == 0, "compact: folded match can't be re-added")
 end
 
 print(string.format("%d passed, %d failed", passed, failures))

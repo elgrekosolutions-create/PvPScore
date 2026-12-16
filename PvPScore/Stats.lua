@@ -25,10 +25,7 @@ function Stats.Parse(v)
 end
 
 local function store(key, played, won)
-    if not key or not played then return end
-    local r = ns.Store.Get(key, true)
-    r.seedG, r.seedW, r.statT = played, math.min(won or 0, played), time()
-    ns:Fire("ID_UPDATED", key)
+    if key and played then ns.Store.SetStats(key, won, played) end
 end
 
 function Stats.ReadSelf()
@@ -52,8 +49,8 @@ function Stats.Request(unit)
     if CanInspect and not S.Bool(CanInspect(unit)) then return end
     local key = ns.Util.FullName(unit)
     if not key then return end
-    local r = ns.Store.Get(key)
-    if r and r.statT and time() - r.statT < REFRESH then return end
+    local st = PvPScoreDB.stats[key]
+    if st and time() - (st.t or 0) < REFRESH then return end
     local guid = S.Str(UnitGUID(unit))
     pending, lastRequest = { key = key, guid = guid, t = now }, now
     if ClearAchievementComparisonUnit then ClearAchievementComparisonUnit() end
