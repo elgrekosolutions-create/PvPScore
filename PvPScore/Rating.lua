@@ -79,6 +79,35 @@ function R.MatchWeight(dur)
     return clamp(c.minWeight + (1 - c.minWeight) * played / c.fullDuration, c.minWeight, 1)
 end
 
+
+-- Battlegrounds: a win in a big BG says more (one player can swing a 10v10, hardly a 40v40).
+-- The win rate RATING uses these weights; the win rate % shown stays the plain wins / games.
+R.BG_KEYS = { [489] = "wsg", [529] = "ab", [30] = "av", [2997] = "di" }
+R.BG_WEIGHT = { wsg = 1.0, ab = 1.3, di = 1.3, av = 2.0 }
+
+function R.BGWeight(map) return R.BG_WEIGHT[R.BG_KEYS[map] or ""] or 1.0 end
+
+--- Statistics -> plain wins/games and weighted wins/games.
+-- st = { w, g, t, bg = { wsg = {w, g}, ... } }; games not covered by bg (other BGs) weigh 1.0.
+function R.StatsTotals(st)
+    if not st then return 0, 0, 0, 0 end
+    local w, g = st.w or 0, st.g or 0
+    local ww, wg, cw, cg = 0, 0, 0, 0
+    for key, b in pairs(st.bg or {}) do
+        local f = R.BG_WEIGHT[key] or 1.0
+        ww, wg = ww + f * (b.w or 0), wg + f * (b.g or 0)
+        cw, cg = cw + (b.w or 0), cg + (b.g or 0)
+    end
+    local restW, restG = math.max(0, w - cw), math.max(0, g - cg)
+    return w, g, ww + restW, wg + restG
+end
+
+--- Personal performance tier, E (lowest) .. S.
+R.TIERS = { { 2300, "S" }, { 2000, "A" }, { 1750, "B" }, { 1500, "C" }, { 1250, "D" } }
+function R.Tier(perf)
+    for _, t in ipairs(R.TIERS) do if perf >= t[1] then return t[2] end end
+    return "E"
+end
 -- ------------------------------------------------------------------ win rate
 function R.TeamRating(wins, games)
     local c = R.cfg
@@ -235,8 +264,9 @@ function R.Fold(summaries, m)
             local sum = summaries[p.key]
             if not sum then sum = { n = 0, w = 0, t1 = 0, last = {} }; summaries[p.key] = sum end
             if m.winner == 0 or m.winner == 1 then
-                sum.n = sum.n + 1
-                if p.team == m.winner then sum.w = sum.w + 1 end
+                local f = R.BGWeight(m.map)
+                sum.n, sum.wn = sum.n + 1, (sum.wn or 0) + f
+                if p.team == m.winner then sum.w, sum.ww = sum.w + 1, (sum.ww or 0) + f end
             end
             sum.t1 = math.max(sum.t1, m.t or 0)
             local last = sum.last
@@ -255,12 +285,14 @@ function R.Recalc(stats, summaries, matches)
     local acc = {}
     local function A(k)
         local a = acc[k]
-        if not a then a = { wins = 0, games = 0, entries = {} }; acc[k] = a end
+        if not a then a = { wins = 0, games = 0, ww = 0, wg = 0, entries = {} }; acc[k] = a end
         return a
     end
     for k, sum in pairs(summaries or {}) do
         local a = A(k)
-        if counts(stats[k], sum.t1) then a.wins, a.games = sum.w, sum.n end
+        if counts(stats[k], sum.t1) then
+            a.wins, a.games, a.ww, a.wg = sum.w, sum.n, sum.ww or sum.w, sum.wn or sum.n
+        end
         for i, e in ipairs(sum.last or {}) do a.entries[i] = e end
     end
     local list = {}
@@ -273,8 +305,9 @@ function R.Recalc(stats, summaries, matches)
             if sc then
                 local a = A(p.key)
                 if (m.winner == 0 or m.winner == 1) and counts(stats[p.key], m.t) then
-                    a.games = a.games + 1
-                    if p.team == m.winner then a.wins = a.wins + 1 end
+                    local f = R.BGWeight(m.map)
+                    a.games, a.wg = a.games + 1, a.wg + f
+                    if p.team == m.winner then a.wins, a.ww = a.wins + 1, a.ww + f end
                 end
                 a.entries[#a.entries + 1] = { s = sc.s, w = weight, t = m.t or 0, def = sc.def or nil }
             end
@@ -284,10 +317,12 @@ function R.Recalc(stats, summaries, matches)
     local out = {}
     for k, a in pairs(acc) do
         local st = stats[k]
-        local wins, games = a.wins + (st and st.w or 0), a.games + (st and st.g or 0)
-        local team = R.TeamRating(wins, games)
+        local sw, sg, sww, swg = R.StatsTotals(st)
+        local wins, games = a.wins + sw, a.games + sg
+        local team = R.TeamRating(a.ww + sww, a.wg + swg)
         local perf, pn, defs = R.PerfRating(a.entries)
         out[k] = { team = team, perf = perf, final = R.Final(team, perf), wins = wins, games = games, pn = pn,
+            pct = games > 0 and wins / games or nil, tier = pn > 0 and R.Tier(perf) or nil,
             defs = defs, verified = st ~= nil or nil, tag = pn >= 3 and R.Tag(team, perf) or nil }
     end
     return out

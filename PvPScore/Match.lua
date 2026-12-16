@@ -89,7 +89,7 @@ end
 
 function Match.Store(m, winner, dur)
     local cur = PvPScoreCharDB.match
-    if cur and cur.done then return false end
+    if cur and cur.done then ns.Log("match", "already stored this match"); return false end
     local rec = {
         t = GetServerTime and GetServerTime() or time(), map = cur and cur.map, name = cur and cur.name,
         dur = dur, winner = winner, players = m.players,
@@ -111,6 +111,7 @@ end
 
 local finishing
 ns:On("PVP_MATCH_COMPLETE", function(evWinner, evDuration)
+    ns.Log("match", "PVP_MATCH_COMPLETE winner=%s duration=%s", evWinner, evDuration)
     if finishing then return end
     finishing = true
     local best
@@ -118,13 +119,16 @@ ns:On("PVP_MATCH_COMPLETE", function(evWinner, evDuration)
         C_Timer.After(delay, function()
             if RequestBattlefieldScoreData then RequestBattlefieldScoreData() end
             local m = Match.Read()
+            ns.Log("match", "scoreboard read %d: %d players, %d secret", i, #m.players, m.secret)
             if not best or #m.players > #best.players then best = m end
             if i == #READS then
                 finishing = false
                 local winner = S.Num((select(2, S.Call(GetBattlefieldWinner)))) or S.Num(evWinner)
                 if winner ~= 0 and winner ~= 1 then winner = nil end
+                local dur = duration(evDuration)
+                ns.Log("match", "storing: winner=%s duration=%s players=%d", winner, dur, #best.players)
                 if #best.players >= 2 then
-                    xpcall(function() Match.Store(best, winner, duration(evDuration)) end, ns.OnError)
+                    xpcall(function() Match.Store(best, winner, dur) end, ns.OnError)
                 end
             end
         end)
@@ -138,6 +142,7 @@ ns:On("PLAYER_ENTERING_WORLD", function()
         local m = PvPScoreCharDB.match
         if not m or m.map ~= mapID or time() - (m.start or 0) > 3 * 3600 then
             PvPScoreCharDB.match = { map = mapID, name = S.Str(name), start = time() }
+            ns.Log("match", "entered %s (map %s)", name, mapID)
         end
     else
         PvPScoreCharDB.match = nil

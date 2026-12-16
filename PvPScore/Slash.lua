@@ -1,17 +1,18 @@
 -- /pvpscore (/pvps)
---   (nothing)      target's score, or yours
---   <name>         look someone up ("Name" or "Name-Surname", prefix match)
---   info           counts: players, matches, folded
---   share on|off   share battleground results with guild / party
---   sync           announce your matches to guild / party now
+--   (nothing)        target's score, or yours
+--   <name>           look someone up ("Name" or "Name-Surname", prefix match)
+--   info             counts: players, matches, folded, peers
+--   log [n]          last n log lines (default 20)
+--   debug on|off|<category>   echo log lines to chat (dev installs)
+--   share on|off     share battleground results with guild / party
+--   sync             announce your matches to guild / party now
 local _, ns = ...
 
 local function say(fmt, ...) print("|cffffd100PvPScore|r " .. string.format(fmt, ...)) end
 
 local function show(key, r)
-    say("%s: %s  %s", key, ns.Display.ScoreText(r), ns.Display.SplitText(r))
-    local tag = ns.Display.TagText(r)
-    if tag then say("  %s", tag) end
+    say("%s: %s", key, ns.Display.Line(r))
+    say("   %s", ns.Display.Details(r))
 end
 
 SLASH_PVPSCORE1, SLASH_PVPSCORE2 = "/pvpscore", "/pvps"
@@ -24,13 +25,33 @@ SlashCmdList.PVPSCORE = function(msg) -- luacheck: ignore 122
         local unit = UnitExists("target") and UnitIsPlayer("target") and "target" or "player"
         local key = ns.Util.FullName(unit)
         local r = ns.Store.Get(key)
+        ns.Log("ui", "/pvps on %s key=%s -> %s", unit, key, r and "score" or "no data")
         if r then show(key, r) else say("no data for %s yet.", tostring(key)) end
     elseif cmd == "info" then
-        local n, f = 0, 0
+        local n, f, p = 0, 0, 0
         for _ in pairs(d.players) do n = n + 1 end
         for _ in pairs(d.folded) do f = f + 1 end
-        say("%d players, %d matches stored, %d folded into summaries. Sharing %s.", n, ns.Store.MatchCount(), f,
-            d.share and "on" or "off")
+        for _ in pairs(d.stats) do p = p + 1 end
+        say("%d players, %d with Statistics, %d matches stored, %d folded. Sharing %s. Build %s%s.", n, p,
+            ns.Store.MatchCount(), f, d.share and "on" or "off", tostring(ns.build), ns.devInstall and " (dev)" or "")
+    elseif cmd == "log" then
+        local n = tonumber(arg) or 20
+        local log = d.log or {}
+        for i = math.max(1, #log - n + 1), #log do print("|cff888888" .. log[i] .. "|r") end
+    elseif cmd == "debug" then
+        local a = arg:lower()
+        d.logEcho = d.logEcho or {}
+        if a == "off" then
+            for k in pairs(d.logEcho) do d.logEcho[k] = nil; ns.LogEcho(k, false) end
+            d.logEcho.error = true; ns.LogEcho("error", true)
+            say("debug echo off (errors still shown).")
+        else
+            local cat = (a == "" or a == "on") and "all" or a
+            local on = not ns.LogEchoing(cat)
+            d.logEcho[cat] = on or nil
+            ns.LogEcho(cat, on)
+            say("debug echo %s: %s.", cat, on and "on" or "off")
+        end
     elseif cmd == "share" then
         d.share = arg:lower() ~= "off"
         say("sharing %s.", d.share and "on" or "off")

@@ -22,9 +22,9 @@ function St.Get(key)
     return key and d and d.players and d.players[key] or nil
 end
 
-function St.SetStats(key, wins, games)
+function St.SetStats(key, wins, games, bg)
     if not key or not games then return end
-    db().stats[key] = { w = math.min(wins or 0, games), g = games, t = time() }
+    db().stats[key] = { w = math.min(wins or 0, games), g = games, t = time(), bg = bg and next(bg) and bg or nil }
     St.Recalc()
 end
 
@@ -55,6 +55,7 @@ end
 
 function St.Strike(sender, reason)
     if not sender then return end
+    ns.Log("comm", "strike for %s: %s", sender, reason)
     local p = peer(sender)
     p.strikes, p.last = p.strikes + 1, reason
 end
@@ -110,7 +111,14 @@ end
 
 --- Stores a match. src = "self", "psh", or the sender's name for shared matches.
 -- Returns true if it was new; false and a reason otherwise.
+local addMatch
 function St.AddMatch(m, src)
+    local ok, why = addMatch(m, src)
+    ns.Log(isLocal(src) and "store" or "comm", "match from %s: %s", src, ok and "stored" or why)
+    return ok, why
+end
+
+addMatch = function(m, src)
     if not shapeOk(m) then
         if not isLocal(src) then St.Strike(src, "malformed") end
         return false, "malformed"
@@ -178,12 +186,14 @@ end
 
 function St.Recalc()
     local d = db()
+    local t0 = debugprofilestop and debugprofilestop() or 0
     local list = {}
     for _, m in pairs(d.matches) do
         -- shared matches only count while at least one unblocked sender vouches for them
         if isLocal(m.src) or support(m) > 0 then list[#list + 1] = m end
     end
     d.players = R.Recalc(d.stats, d.summaries, list)
+    ns.Log("store", "recalc: %d matches -> players rebuilt in %.0f ms", #list, (debugprofilestop and debugprofilestop() or 0) - t0)
     ns:Fire("ID_UPDATED")
 end
 

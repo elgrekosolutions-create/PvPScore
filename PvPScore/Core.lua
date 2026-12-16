@@ -9,7 +9,9 @@ ns.version = (C_AddOns and C_AddOns.GetAddOnMetadata(ADDON, "Version")) or "dev"
 local frame = CreateFrame("Frame")
 local handlers = {}
 
-local function onError(err)
+local onError
+onError = function(err)
+    if ns.OnError and ns.OnError ~= onError then return ns.OnError(err) end -- Log.lua takes over
     print("|cffff5555" .. ADDON .. " error:|r", err)
 end
 ns.OnError = onError

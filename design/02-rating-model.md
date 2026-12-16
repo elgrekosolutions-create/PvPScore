@@ -5,9 +5,20 @@ final = (win rate + performance) / 2          both 1500 at neutral
 ```
 
 ## Win rate
+Each game counts with its battleground's weight (a win in a 40v40 says more than in a 10v10):
+
+| BG | weight |
+|---|---|
+| Alterac Valley | 2.0 |
+| Arathi Basin, Darkspear Islands | 1.3 |
+| Warsong Gulch | 1.0 |
+| other / unknown | 1.0 |
+
+Per-BG wins/games come from Statistics (also read from other players) and from shared matches. The **win rate % shown
+is the plain wins / games**; the weights only change the rating and its colour.
 ```
-w     = wins / games          (Statistics + shared BGs that ended after the Statistics were read)
-w'    = 0.5 + (w − 0.5) · min(1, games / 100)
+w     = Σ weight·wins / Σ weight·games   (Statistics + shared BGs that ended after the Statistics were read)
+w'    = 0.5 + (w − 0.5) · min(1, Σ weight·games / 100)
 rate  = 1500 + 1300 · tanh((w' − 0.5) / 0.188)
 ```
 | games | 25% | 40% | 50% | 60% | 66% | 75% | 100% |
@@ -68,6 +79,11 @@ perf = 1500 + 1300 · tanh(avg / 1.2) · conf
 ## Tags (after 3+ rated matches)
 - **Underdog**: performance ≥ win rate + 400 and win rate < 1500 (plays well, losing record).
 - **Carried**: win rate ≥ performance + 400 and performance < 1500.
+
+## Display
+Tooltip, one line: `PvPScore: 2319 - 76% - S` (score in the ladder colour; win rate % in the colour of the win rate rating;
+performance tier in the colour of the performance rating), plus **Underdog** / **Carried** when tagged.
+Tiers: S ≥ 2300, A ≥ 2000, B ≥ 1750, C ≥ 1500, D ≥ 1250, E below. `/pvps` shows the full numbers.
 
 ## Colours
 900 grey · 1200 white · **1500 yellow** · 1750 green · 2000 blue · 2200 purple · **2400 orange** · 2600 red, blended in between.

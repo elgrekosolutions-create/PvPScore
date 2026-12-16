@@ -10,6 +10,7 @@ Libs\embeds.xml
 Core.lua
 Build.lua
 Util\Secret.lua
+Log.lua
 Rating.lua
 Store.lua
 Stats.lua

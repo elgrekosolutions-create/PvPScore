@@ -94,6 +94,7 @@ local function setup(opts)
     GetStatistic = function(id) return M.stats[id] end
     IsInInstance = function() return false, "none" end
     IsInGuild = function() return true end
+    if opts and opts.before then opts.before(M) end
     local ns = M.loadAddon("PvPScore", "PvPScore")
     if opts and opts.seed then
         ns.devInstall = true
@@ -262,6 +263,50 @@ do -- trust in the mock client
     St.Strike("Bob-5"); St.Strike("Bob-5"); St.Strike("Bob-5")
     check(St.Blocked("Bob-5") and not St.AddMatch(game(40000), "Bob-5"), "trust: blocked after 3 strikes")
     check(#M.errors == 0, "trust: no errors")
+end
+
+-- ---------------------------------------------------------------- BG weights, tiers, tooltip, logging
+do
+    local R = dofile("PvPScore/Rating.lua")
+    check(R.BGWeight(30) > R.BGWeight(529) and R.BGWeight(529) > R.BGWeight(489) and R.BGWeight(489) >= 1,
+        "bg weight: AV > AB > WSG")
+    check(R.BGWeight(529) == R.BGWeight(2997), "bg weight: AB = Darkspear")
+    local w, g, ww, wg = R.StatsTotals({ w = 30, g = 50, bg = { av = { w = 10, g = 10 }, wsg = { w = 0, g = 10 } } })
+    check(w == 30 and g == 50 and near(wg, 10 * 2 + 10 * 1 + 30, 0.01) and near(ww, 20 + 0 + 20, 0.01),
+        "stats totals: per-BG weighted, the rest at 1.0")
+    -- same plain win rate, wins in AV rate higher than wins in WSG
+    local av = R.Recalc({ x = { w = 60, g = 100, t = 1, bg = { av = { w = 40, g = 50 }, wsg = { w = 20, g = 50 } } } }, {}, {})
+    local ws = R.Recalc({ x = { w = 60, g = 100, t = 1, bg = { av = { w = 20, g = 50 }, wsg = { w = 40, g = 50 } } } }, {}, {})
+    check(av.x.pct == ws.x.pct and av.x.team > ws.x.team, "win rate: same %, AV wins worth more")
+    check(R.Tier(2400) == "S" and R.Tier(2100) == "A" and R.Tier(1800) == "B" and R.Tier(1550) == "C"
+        and R.Tier(1300) == "D" and R.Tier(900) == "E", "tiers E..S")
+end
+
+do
+    package.loaded.wowmock = nil
+    local hookFn
+    TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) hookFn = fn end }
+    local M, ns = setup({ before = function() Enum.TooltipDataType = { Unit = 2 } end })
+    M.unit("mouseover", { name = "Bob", guid = "Player-1-0002", isPlayer = true })
+    UnitFullName = function(u) if u == "mouseover" then return "Bob", "Smith" end return "Me", "Surname" end
+    PvPScoreDB.stats["Bob-Smith"] = { w = 66, g = 100, t = 1 }
+    ns.Store.Recalc()
+    local lines = {}
+    GameTooltip.GetUnit = function() return "Bob", "mouseover" end
+    GameTooltip.AddLine = function(_, s) lines[#lines + 1] = s end
+    GameTooltip.Show = function() end
+    check(hookFn ~= nil, "tooltip: post-call hook installed")
+    if hookFn then hookFn(GameTooltip, { guid = "Player-1-0002" }) end
+    local line = lines[1] or ""
+    check(line:find("^PvPScore: ") and line:find("66%%") and select(2, line:gsub(" %- ", "")) == 2,
+        "tooltip: one line 'score - win% - tier'")
+    check(#lines == 1, "tooltip: only one line")
+    local found
+    for _, l in ipairs(PvPScoreDB.log) do if l:find("%[tooltip%]") and l:find("Bob%-Smith") then found = true end end
+    check(found, "log: tooltip lookup logged to SavedVariables")
+    ns.OnError("boom")
+    check(PvPScoreDB.log[#PvPScoreDB.log]:find("%[error%] boom"), "log: errors captured")
+    TooltipDataProcessor = nil
 end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

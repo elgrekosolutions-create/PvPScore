@@ -25,5 +25,5 @@ files["PvPScore/**"] = {
     globals = { "PvPScoreDB", "PvPScoreCharDB", "SLASH_PVPSCORE1", "SLASH_PVPSCORE2" },
     read_globals = { "C_PvP", "GetNumBattlefieldScores", "GetBattlefieldWinner", "RequestBattlefieldScoreData",
         "GetInstanceInfo", "GetStatistic", "GetComparisonStatistic", "SetAchievementComparisonUnit",
-        "ClearAchievementComparisonUnit", "CanInspect", "UnitIsUnit", "TooltipDataProcessor", "IsInGuild", "GetServerTime" },
+        "ClearAchievementComparisonUnit", "CanInspect", "UnitIsUnit", "TooltipDataProcessor", "IsInGuild", "GetServerTime", "UnitTokenFromGUID", "GetPlayerInfoByGUID" },
 }

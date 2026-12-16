@@ -47,7 +47,11 @@ table.sort(matches, function(a, b) return a.t < b.t end)
 local stats = {}
 for _, c in pairs(db.characters or {}) do
     local gs, k = c.gameStats, key(c.name, c.surname)
-    if k and gs and (gs.bgPlayed or 0) > 0 then stats[k] = { w = gs.bgWon or 0, g = gs.bgPlayed, t = gs.t or 0 } end
+    if k and gs and (gs.bgPlayed or 0) > 0 then
+        local bg = {}
+        for bk, b in pairs(gs.bg or {}) do if (b.played or 0) > 0 then bg[bk] = { w = b.won or 0, g = b.played } end end
+        stats[k] = { w = gs.bgWon or 0, g = gs.bgPlayed, t = gs.t or 0, bg = bg }
+    end
 end
 
 -- Replay: predict each match from ratings built on the matches before it.
@@ -81,8 +85,8 @@ local list = {}
 for k, r in pairs(final) do list[#list + 1] = { k = k, r = r } end
 table.sort(list, function(a, b) return a.r.final > b.r.final end)
 local function row(e)
-    print(string.format("  %-26s %5.0f  win rate %5.0f (%d/%d)  perf %5.0f (%d rated)", e.k, e.r.final, e.r.team, e.r.wins,
-        e.r.games, e.r.perf, e.r.pn))
+    print(string.format("  %-26s %5.0f  win rate %5.0f (%d/%d)  perf %5.0f (%d rated, tier %s)", e.k, e.r.final, e.r.team,
+        e.r.wins, e.r.games, e.r.perf, e.r.pn, e.r.tier or "-"))
 end
 print(string.format("\n%d players. Top 12 / bottom 5:", #list))
 for i = 1, math.min(12, #list) do row(list[i]) end
@@ -106,7 +110,11 @@ if out then
     local f = assert(io.open(out, "w"))
     f:write("-- Dev seed from PvP Stats & History (tools/backtest.lua). Dev installs only.\n")
     f:write(string.format("ns.devSeed = { id = %d, stats = {\n", os.time()))
-    for k, s in pairs(stats) do f:write(string.format("  [%q] = { w = %d, g = %d, t = %d },\n", k, s.w, s.g, s.t)) end
+    for k, s in pairs(stats) do
+        local bg = {}
+        for bk, b in pairs(s.bg or {}) do bg[#bg + 1] = string.format("%s = { w = %d, g = %d }", bk, b.w, b.g) end
+        f:write(string.format("  [%q] = { w = %d, g = %d, t = %d, bg = { %s } },\n", k, s.w, s.g, s.t, table.concat(bg, ", ")))
+    end
     f:write("}, matches = {\n")
     for _, m in ipairs(matches) do
         f:write(string.format("  { t = %d, map = %s, name = %q, dur = %d, winner = %s, src = \"psh\", players = {\n", m.t,

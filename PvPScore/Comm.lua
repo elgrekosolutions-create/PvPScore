@@ -44,6 +44,7 @@ function Comm.Send(msg, dist, target)
     if not enabled() then return end
     msg.v = Comm.PROTOCOL
     local text = Comm.Encode(msg)
+    ns.Log("comm", "send %s to %s%s (%d bytes)", msg.op, dist, target and (" " .. target) or "", #text)
     ns.Util.Queue(function() Comm:SendCommMessage(Comm.PREFIX, text, dist, target, "BULK") end)
 end
 
@@ -79,11 +80,15 @@ local function isMe(sender)
     return sender == UnitName("player") or sender == ns.Util.FullName("player")
 end
 
-function Comm.OnMessage(prefix, text, _dist, sender)
+function Comm.OnMessage(prefix, text, dist, sender)
     if prefix ~= Comm.PREFIX or not enabled() or type(sender) ~= "string" or isMe(sender)
         or ns.Store.Blocked(sender) then return end
     local msg = Comm.Decode(text)
-    if not msg or msg.v ~= Comm.PROTOCOL or type(msg.op) ~= "string" then return end
+    if not msg or msg.v ~= Comm.PROTOCOL or type(msg.op) ~= "string" then
+        ns.Log("comm", "unreadable message from %s", sender)
+        return
+    end
+    ns.Log("comm", "got %s from %s via %s", msg.op, sender, dist)
     local d = PvPScoreDB
     if msg.op == "have" and type(msg.ids) == "table" then
         local want = {}

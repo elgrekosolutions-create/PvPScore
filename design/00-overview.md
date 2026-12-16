@@ -14,7 +14,7 @@ Shown in the tooltip (and the character and inspect windows), coloured like Gear
 | 5 | Performance compares each player with **the others in the same BG**: damage, healing, killing blows, deaths, objectives, BG size, duration. |
 | 6 | Healing is measured as **the share of the enemy team's damage that was healed back**, times team size. It works with no healers on either side, and hybrids get credit for damage and healing. |
 | 7 | Performance uses only the **last 10 matches**, newest weighted most (gear and levels change). |
-| 8 | Show the split (win rate / performance) with its own colours. Flag players whose win rate and performance disagree a lot (**Underdog** / **Carried**). |
+| 8 | Tooltip is one line: score - win rate % - performance tier (E..S), each in its own ladder colour. Flag players whose win rate and performance disagree a lot (**Underdog** / **Carried**). |
 | 9 | The **first minute** of a match doesn't count (gates, running). Quick decisive matches still count for a fair amount (a 4-minute match weighs 0.67). |
 | 10 | Objectives are weighted per BG: AB defends > assaults; WSG captures > returns; Darkspear bases like AB, flag captures little; AV captures little, defences a lot. |
 | 11 | **Defenders** (mostly defend objectives) get a small bonus and a tooltip tag. |
@@ -29,3 +29,10 @@ Shown in the tooltip (and the character and inspect windows), coloured like Gear
 - [04-sharing-and-trust.md](04-sharing-and-trust.md): protocol and the rules against bad data.
 - [05-roadmap.md](05-roadmap.md) and [todo.md](todo.md).
 - [scenarios-output.txt](scenarios-output.txt): output of `tools\bin\lua5.1.exe tools\scenarios.lua`.
+
+## Later decisions
+| # | Decision |
+|---|---|
+| 15 | Objectives stay at 10% of the match score. |
+| 16 | Win rate rating weights each game by BG size: AV 2.0, AB and Darkspear 1.3, WSG 1.0. The % shown stays plain wins / games. |
+| 17 | Dev installs log everything (Log.lua) to the SavedVariables and chat, for debugging in game. |
