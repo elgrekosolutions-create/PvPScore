@@ -35,7 +35,7 @@ For each player, against their own BG:
 ```
 D    = damage / own team damage × own team size                    1.0 = fair share of the team's damage
 K    = (killing blows + 1) / (team killing blows + team size) × team size   smoothed share of the team's KBs
-DK   = 0.4 · D + 0.6 · K          killing blows count more than raw damage (damage can be padded); D alone if the team has no KBs
+DK   = 0.55 · D + 0.45 · K        damage share and killing-blow share (damage alone can be padded); D alone if the team has no KBs
 pool = max(enemy team damage, 0.5 × own team damage)              floor: an enemy that left can't blow H up
 H    = healing / pool × own team size                              1.0 = healed back a fair share of what the enemy dealt
 out  = DK + H                                                      hybrids get both; no healer anywhere = H is small for all

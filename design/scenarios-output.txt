@@ -4,37 +4,37 @@ D, KB, H = shares x team size (1.00 = fair share), out = 0.4 D + 0.6 KB + H, sco
 
 == 10v10, both sides have 2 healers; heal1 is top healer  (duration 15 min, weight 1.00)
   player       dmg%  heal%      D     KB      H    out  death   score   1 BG 10 BGs
-  heal1          2%    32%   0.24   1.00   3.17   3.87  +0.96   +1.50   1610   2603
-  heal2          2%    18%   0.24   1.00   1.79   2.48  -0.04   +0.91   1583   2332
-  dps1          12%     1%   1.19   1.00   0.08   1.16  -0.04   +0.14   1515   1650
+  heal1          2%    32%   0.24   1.00   3.17   3.76  +0.96   +1.50   1610   2603
+  heal2          2%    18%   0.24   1.00   1.79   2.37  -0.04   +0.86   1580   2301
+  dps1          12%     1%   1.19   1.00   0.08   1.18  -0.04   +0.16   1518   1676
 
 == 10v10, enemy has NO healer; we have one  (duration 15 min, weight 1.00)
   player       dmg%  heal%      D     KB      H    out  death   score   1 BG 10 BGs
-  heal1          2%    25%   0.18   1.00   2.50   3.17  +0.00   +1.17   1597   2474
-  dps1          11%     0%   1.09   1.00   0.04   1.07  +0.00   +0.07   1508   1576
+  heal1          2%    25%   0.18   1.00   2.50   3.05  +0.00   +1.13   1595   2455
+  dps1          11%     0%   1.09   1.00   0.04   1.09  +0.00   +0.08   1509   1590
   e1            10%     0%   1.00   1.00   0.04   1.04  +0.00   +0.04   1504   1539
 
 == 10v10, hybrid: 40k damage AND 35k healing, no other healer  (duration 15 min, weight 1.00)
   player       dmg%  heal%      D     KB      H    out  death   score   1 BG 10 BGs
-  hyb1          14%    14%   1.37   1.56   1.40   2.89  +0.40   +1.15   1597   2466
-  dps1          10%     0%   0.96   0.94   0.02   0.97  -0.02   -0.04   1496   1458
-  eh1            2%    17%   0.20   1.00   1.71   2.39  -0.02   +0.88   1581   2311
+  hyb1          14%    14%   1.37   1.56   1.40   2.86  +0.40   +1.14   1596   2461
+  dps1          10%     0%   0.96   0.94   0.02   0.97  -0.02   -0.04   1496   1462
+  eh1            2%    17%   0.20   1.00   1.71   2.27  -0.02   +0.83   1578   2275
 
 == 10v10, p1 = damage carry, p2 = weak/AFK-ish, p3 = average  (duration 15 min, weight 1.00)
   player       dmg%  heal%      D     KB      H    out  death   score   1 BG 10 BGs
-  p1            22%     0%   2.20   2.86   0.03   2.63  +1.05   +1.28   1603   2526
-  p2             3%     0%   0.25   0.29   0.03   0.31  -1.12   -1.50   1390    397
-  p3             9%     0%   0.94   0.86   0.03   0.92  +0.05   -0.07   1492   1422
+  p1            22%     0%   2.20   2.86   0.03   2.53  +1.05   +1.24   1601   2510
+  p2             3%     0%   0.25   0.29   0.03   0.30  -1.12   -1.50   1390    397
+  p3             9%     0%   0.94   0.86   0.03   0.94  +0.05   -0.06   1494   1438
 
 == 40v40, top healer (6 healers a side)  (duration 30 min, weight 1.00)
   player       dmg%  heal%      D     KB      H    out  death   score   1 BG 10 BGs
-  heal1          0%    10%   0.19   1.00   4.19   4.87  +0.99   +1.50   1610   2603
-  heal2          0%     6%   0.19   1.00   2.29   2.96  -0.01   +1.09   1594   2439
-  dps1           3%     0%   1.14   1.00   0.04   1.10  -0.01   +0.09   1510   1597
+  heal1          0%    10%   0.19   1.00   4.19   4.75  +0.99   +1.50   1610   2603
+  heal2          0%     6%   0.19   1.00   2.29   2.84  -0.01   +1.05   1592   2416
+  dps1           3%     0%   1.14   1.00   0.04   1.12  -0.01   +0.11   1512   1618
 
 == 10v10 that lasted 4 minutes (same top healer)  (duration 4 min, weight 0.67)
   player       dmg%  heal%      D     KB      H    out  death   score   1 BG 10 BGs
-  heal1          2%    32%   0.20   1.00   3.20   3.88  +1.94   +1.50   1574   2235
+  heal1          2%    32%   0.20   1.00   3.20   3.76  +1.94   +1.50   1574   2235
 
 == Win rate rating (wins / games)
     3 games:  25% 1465 |  40% 1465 |  50% 1535 |  60% 1535 |  66% 1535 |  75% 1535 | 100% 1604
@@ -91,20 +91,20 @@ D, KB, H = shares x team size (1.00 = fair share), out = 0.4 D + 0.6 KB + H, sco
 
 == 10v10, THREE excellent healers on our side (each heals 30% of the enemy's damage)  (duration 15 min, weight 1.00)
   player       dmg%  heal%      D     KB      H    out  death   score   1 BG 10 BGs
-  heal1          3%    21%   0.26   1.00   2.14   2.85  +0.00   +1.06   1592   2419
-  dps1          13%     0%   1.32   1.00   0.04   1.17  +0.00   +0.16   1517   1667
-  eh1            2%    18%   0.24   1.00   1.75   2.45  +0.00   +0.90   1583   2329
+  heal1          3%    21%   0.26   1.00   2.14   2.74  +0.00   +1.02   1590   2397
+  dps1          13%     0%   1.32   1.00   0.04   1.21  +0.00   +0.20   1521   1710
+  eh1            2%    18%   0.24   1.00   1.75   2.34  +0.00   +0.86   1580   2297
 
 == Same match, ONE healer doing all of it (90% of the enemy's damage)  (duration 15 min, weight 1.00)
   player       dmg%  heal%      D     KB      H    out  death   score   1 BG 10 BGs
-  heal1          2%    63%   0.22   1.00   6.35   7.04  +0.00   +1.40   1607   2570
-  dps1          11%     0%   1.09   1.00   0.04   1.07  +0.00   +0.07   1508   1578
+  heal1          2%    63%   0.22   1.00   6.35   6.92  +0.00   +1.40   1607   2570
+  dps1          11%     0%   1.09   1.00   0.04   1.09  +0.00   +0.08   1509   1592
 
 == Damage padder (p1: 70k, 1 KB) vs finisher (p2: 18k, 9 KB)  (duration 15 min, weight 1.00)
   player       dmg%  heal%      D     KB      H    out  death   score   1 BG 10 BGs
-  p1            21%     0%   2.13   0.56   0.03   1.22  +0.00   +0.20   1522   1716
-  p2             5%     0%   0.55   2.78   0.03   1.92  +0.00   +0.66   1565   2149
-  p3             9%     0%   0.91   0.83   0.03   0.90  +0.00   -0.11   1488   1384
+  p1            21%     0%   2.13   0.56   0.03   1.46  +0.00   +0.38   1540   1899
+  p2             5%     0%   0.55   2.78   0.03   1.59  +0.00   +0.47   1548   1980
+  p3             9%     0%   0.91   0.83   0.03   0.91  +0.00   -0.09   1490   1399
 
 == Enemy team left (10 vs 2 at the end): weight 0.00 (balance 0.00) -> not rated, no win counted
    10 vs 5 at the end: weight 0.50 (balance 0.50), healer H 3.57 (pool floored at half our damage)

@@ -27,7 +27,7 @@ R.cfg = {
     perfSpan = 1300, perfSoft = 1.2, perfFullMatches = 10, window = 10, decay = 0.9,
     -- match score weights (each term is a log2 ratio clipped to +-2)
     wOutput = 0.70, wDeaths = 0.20, wObj = 0.10,
-    dmgPart = 0.4, kbPart = 0.6, -- damage side of the output: killing blows count more than raw damage
+    dmgPart = 0.55, kbPart = 0.45, -- damage side of the output: damage share and killing-blow share
     healFloor = 0.5,   -- healing pool is at least half our own team's damage (enemy left = no division blow-up)
     minTeam = 3,       -- a side with fewer players than this: the match is not rated
     scoreCap = 1.5,    -- one match score is clamped to +-1.5
