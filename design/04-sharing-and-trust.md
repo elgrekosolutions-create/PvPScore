@@ -47,18 +47,27 @@ message, announcing, and the recompute after received matches.
    ≤ 3 × enemy damage + 100k per player; objective counts 0..100. Implausible → strike.
 3. **The sender must be in the scoreboard** (name part matches a player). Otherwise → strike.
 4. ≤ 50 shared matches per sender per day.
-5. Conflicts:
-   - Our own version (or the PSH import) always wins. A sender who contradicts it gets a strike.
-   - If our own record arrives after a shared version, the shared one goes to `disputes` and its senders get a strike.
-   - Between friends' versions, the one confirmed by more unblocked senders counts; a tie means **neither counts**
-     (`disputed`) until someone breaks it.
+5. Two versions of the same battleground (same map and players, ending within 5 minutes):
+   - **Within tolerance = the same match.** DoTs and HoTs keep ticking after the end, so clients reading the
+     scoreboard a few seconds apart see slightly different damage and healing. If the winner, players, killing blows,
+     deaths and objectives are identical and damage and healing differ by at most 3% or 3,000 (whichever is larger),
+     it's a confirmation: no conflict and no strike. The near-duplicate's id is remembered as an alias.
+   - **Otherwise one version is removed**, in this order:
+     1. a **foreign** (shared) version loses to a local one (our own scoreboard or the PSH import);
+     2. an **impossible** version (fails the plausibility checks) loses to a possible one;
+     3. the version that **inflates more** loses: per player, how much higher its damage + healing + 5,000 ×
+        (killing blows + objectives − deaths) is than in the other version, summed. A winner flipped to the
+        sender's own team counts as a huge gain. Shares aren't used here, because inflating one player shrinks
+        everyone else's share, which would make the honest version look like a gain.
+     4. a tie keeps the version we already had.
+   - The removed version goes to `disputes` (audit, last 50) and its sender (and anyone who confirmed it) gets a strike.
 6. **3 strikes = blocked**: their messages are ignored, and matches only they vouched for stop counting (kept, not deleted).
 
 ## Threats and what covers them
 | Threat | Covered by |
 |---|---|
 | Inflating a friend / own score with invented matches | must be in the match (3), plausibility (2), daily limit (4), conflicts with other witnesses (5) |
-| Editing a real match (more healing, more KB) | different id → conflict with other witnesses; loses against our own record and against the majority |
+| Editing a real match (more healing, more KB) | different id → conflict with other witnesses; loses against our own record and, between shared versions, the one that inflates more is removed |
 | SavedVariables edited by hand or by an AI agent, then shared | same as above: data has to agree with what other players' clients recorded; a lone source counts only until contradicted |
 | Flooding | daily limit, ≤ 10 per want, BULK priority, only out of combat |
 | Spoofed sender name | the game sets the sender of addon messages; it can't be forged |

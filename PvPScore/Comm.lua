@@ -280,7 +280,7 @@ function Comm.OnMessage(prefix, text, dist, sender)
         local want = {}
         for i, id in ipairs(msg.ids) do
             if i > HAVE_MAX or #want >= SEND_MAX then break end
-            if type(id) == "string" and not d.matches[id] and not d.folded[id] then want[#want + 1] = id end
+            if type(id) == "string" and not d.matches[id] and not d.folded[id] and not d.alias[id] then want[#want + 1] = id end
         end
         if #want > 0 then Comm.Send({ op = "want", ch = ch, ids = want }, "WHISPER", sender) end
     elseif msg.op == "want" and type(msg.ids) == "table" then

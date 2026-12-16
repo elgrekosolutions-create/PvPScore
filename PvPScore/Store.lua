@@ -84,16 +84,76 @@ local function support(m)
     return n
 end
 
--- picks the version of one game that counts
-local function resolve(m)
-    local group = {}
-    for _, o in pairs(db().matches) do if sameGame(o, m) then group[#group + 1] = o end end
-    local best, bestN, tie = nil, -1, false
-    for _, o in ipairs(group) do
-        local n = support(o)
-        if n > bestN then best, bestN, tie = o, n, false elseif n == bestN then tie = true end
+--- Same battleground read at a slightly different moment? DoTs and HoTs keep ticking after the end, so damage and
+-- healing may differ a little; everything else (winner, players, killing blows, deaths, objectives) must match.
+St.TOLERANCE_PCT, St.TOLERANCE_ABS = 0.03, 3000
+function St.NearlySame(a, b)
+    if a.winner ~= b.winner or #a.players ~= #b.players then return false end
+    local byKey = {}
+    for _, p in ipairs(b.players) do byKey[p.key] = p end
+    local function close(x, y)
+        x, y = x or 0, y or 0
+        return math.abs(x - y) <= math.max(St.TOLERANCE_ABS, St.TOLERANCE_PCT * math.max(x, y))
     end
-    for _, o in ipairs(group) do o.disputed = (#group > 1 and (tie or o ~= best)) or nil end
+    for _, p in ipairs(a.players) do
+        local q = byKey[p.key]
+        if not q or q.team ~= p.team or (q.kb or 0) ~= (p.kb or 0) or (q.deaths or 0) ~= (p.deaths or 0) then return false end
+        if R.ObjValue(q, b.map) ~= R.ObjValue(p, a.map) then return false end
+        if not close(p.dmg, q.dmg) or not close(p.heal, q.heal) then return false end
+    end
+    return true
+end
+
+--- How much version a inflates compared with version b. Tampering pushes numbers up (more damage, healing,
+-- killing blows, objectives, fewer deaths) or flips the winner to the sender's team. Shares can't be used here:
+-- inflating one player shrinks everyone else's share, which would make the honest version look like a gain.
+local UNIT = 5000 -- one killing blow / objective / death is worth this much damage or healing
+local function raw(p, map) return (p.dmg or 0) + (p.heal or 0) + UNIT * ((p.kb or 0) + R.ObjValue(p, map) - (p.deaths or 0)) end
+local function nameOf2(s) return (s or ""):match("^([^%-]+)") end
+
+function St.Gain(a, b)
+    local byKey = {}
+    for _, p in ipairs(b.players) do byKey[p.key] = p end
+    local total = 0
+    for _, p in ipairs(a.players) do
+        local q = byKey[p.key]
+        local d = raw(p, a.map) - (q and raw(q, b.map) or 0)
+        if d > 0 then total = total + d end
+    end
+    if a.winner ~= b.winner and a.winner ~= nil then
+        -- whose version is it? the sender's team (or ours for local data) winning in it is suspicious
+        local who = isLocal(a.src) and nameOf2(ns.Util.FullName("player")) or nameOf2(a.src)
+        for _, p in ipairs(a.players) do
+            if nameOf2(p.key) == who and p.team == a.winner then total = total + 1e9 end
+        end
+    end
+    return total
+end
+
+
+--- Which of two versions of the same battleground goes (user's rule, in this order):
+-- 1. a foreign (shared) version loses to a local one; 2. an impossible version loses to a possible one;
+-- 3. the version giving someone the bigger rating gain loses; a tie keeps the one we had.
+function St.Loser(old, new)
+    local lo, ln = isLocal(old.src), isLocal(new.src)
+    if lo ~= ln then return lo and new or old, "foreign" end
+    local po, pn = R.Plausible(old), R.Plausible(new)
+    if po ~= pn then return po and new or old, "impossible" end
+    local go, gn = St.Gain(old, new), St.Gain(new, old)
+    if gn > go then return new, "higher gain" end
+    if go > gn then return old, "higher gain" end
+    return new, "tie"
+end
+
+local function dispute(m, why)
+    local d = db()
+    table.insert(d.disputes, { t = m.t, id = m.id, src = m.src, why = why })
+    while #d.disputes > 50 do table.remove(d.disputes, 1) end
+    if not isLocal(m.src) then
+        St.Strike(m.src, "conflicting scoreboard (" .. why .. ")")
+        for s in pairs(m.seen or {}) do if s ~= m.src then St.Strike(s, "confirmed a conflicting scoreboard") end end
+    end
+    ns.Log("store", "conflict: removed version from %s (%s)", m.src, why)
 end
 
 local function shapeOk(m)
@@ -147,31 +207,32 @@ addMatch = function(m, src)
     end
     m.id, m.gk, m.src = R.MatchId(m), R.GroupKey(m), src
     if d.folded[m.id] then return false, "folded" end
-    local same = d.matches[m.id]
+    local same = d.matches[m.id] or d.matches[d.alias[m.id] or ""]
     if same then
         if not isLocal(src) then
             same.seen = same.seen or {}
             same.seen[src] = true
-            resolve(same)
         end
         return false, "duplicate"
     end
+    if not isLocal(src) then m.seen = { [src] = true } end
+    -- another version of the same battleground: within tolerance it's a confirmation; otherwise keep one (St.Loser)
     for id, o in pairs(d.matches) do
-        if sameGame(o, m) then
-            if isLocal(o.src) and not isLocal(src) then
-                St.Strike(src, "contradicts our own record")
-                return false, "conflict"
-            elseif isLocal(src) and not isLocal(o.src) then
-                for s in pairs(o.seen or {}) do St.Strike(s, "contradicted by our own record") end
-                table.insert(d.disputes, { t = o.t, id = id, src = o.src, why = "replaced by own record" })
-                while #d.disputes > 50 do table.remove(d.disputes, 1) end
-                d.matches[id] = nil
-            end
+        if sameGame(o, m) and St.NearlySame(o, m) then
+            d.alias[m.id] = id
+            if not isLocal(src) then o.seen = o.seen or {}; o.seen[src] = true end
+            return false, "duplicate (within tolerance)"
         end
     end
-    if not isLocal(src) then m.seen = { [src] = true } end
+    for id, o in pairs(d.matches) do
+        if sameGame(o, m) then
+            local loser, why = St.Loser(o, m)
+            dispute(loser, why)
+            if loser == m then return false, "conflict: " .. why end
+            d.matches[id] = nil
+        end
+    end
     d.matches[m.id] = m
-    resolve(m)
     St.Compact()
     return true
 end
@@ -246,7 +307,8 @@ ns:On("ID_LOADED", function()
     d.summaries = d.summaries or {}
     d.folded = d.folded or {}
     d.peers = d.peers or {}       -- [sender] = { strikes, last, day, count }
-    d.disputes = d.disputes or {} -- shared versions replaced by our own record (audit, last 50)
+    d.disputes = d.disputes or {} -- removed conflicting versions (audit, last 50)
+    d.alias = d.alias or {}       -- [id] = stored id: the same match read a moment later (ticks after the end)
     for _, m in pairs(d.matches) do m.gk = m.gk or R.GroupKey(m) end
     d.players = d.players or {}
     importDevSeed(d)

@@ -267,19 +267,39 @@ do -- trust in the mock client
 
     -- own record beats a friend's different version of the same game
     St.AddMatch(game(10000), "self")
-    local ok, why = St.AddMatch(game(10030, 500), "Ann-1")
-    check(not ok and why == "conflict" and PvPScoreDB.peers["Ann-1"].strikes == 1, "trust: own record wins, sender struck")
+    local ok, why = St.AddMatch(game(10030, 20000), "Ann-1")
+    check(not ok and why == "conflict: foreign" and PvPScoreDB.peers["Ann-1"].strikes == 1, "trust: own record wins, sender struck")
 
-    -- two friends disagree: tie = nobody counts; a third confirms one = it counts
-    St.AddMatch(game(20000, 100), "Ann-2")
-    St.AddMatch(game(20020, 900), "Bob-3")
-    local a, b
-    for _, m in pairs(PvPScoreDB.matches) do
-        if m.t == 20000 then a = m elseif m.t == 20020 then b = m end
-    end
-    check(a and b and a.disputed and b.disputed, "trust: conflicting friends -> both disputed")
-    St.AddMatch(game(20010, 100), "Ann-4")
-    check(not a.disputed and b.disputed, "trust: majority version wins")
+    -- two friends disagree: the version giving someone the bigger gain goes, the other stays
+    local okA = St.AddMatch(game(20000, 30000), "Ann-2")   -- Ann-1 inflated
+    local okB, whyB = St.AddMatch(game(20020, 5000), "Bob-3")
+    local kept
+    for _, m in pairs(PvPScoreDB.matches) do if m.t == 20000 or m.t == 20020 then kept = m end end
+    check(okA and okB and kept and kept.t == 20020, "conflict: the higher-gain version is removed, the other kept")
+    check(PvPScoreDB.peers["Ann-2"] and PvPScoreDB.peers["Ann-2"].strikes >= 1, "conflict: sender of the removed version struck")
+    local ok3, why3 = St.AddMatch(game(20030, 60000), "Ann-4")
+    check(not ok3 and why3 == "conflict: higher gain", "conflict: an inflated newcomer is refused")
+    -- impossible loses before gain is even looked at
+    local imp = game(30000, 0)
+    imp.players[1].kb = 200
+    St.AddMatch(game(30010, 8000), "Bob-6")
+    local ok4, why4 = St.AddMatch(imp, "Ann-7")
+    check(not ok4, "conflict: impossible version refused (" .. tostring(why4) .. ")")
+
+    -- the same match read a moment later (DoTs/HoTs still ticking): a confirmation, not a conflict
+    local base = game(50000, 10000)
+    St.AddMatch(base, "Ann-8")
+    local later = game(50015, 10000)
+    later.players[1].dmg = later.players[1].dmg + 900   -- ticks after the end
+    later.players[6].heal = 1500
+    local ok5, why5 = St.AddMatch(later, "Bob-9")
+    check(not ok5 and why5 == "duplicate (within tolerance)", "tolerance: small damage/healing differences are the same match")
+    check(not PvPScoreDB.peers["Bob-9"] or PvPScoreDB.peers["Bob-9"].strikes == 0, "tolerance: no strike for ticks")
+    check(PvPScoreDB.alias[later.id] ~= nil, "tolerance: alias remembered")
+    local diffKB = game(50030, 10000)
+    diffKB.players[2].kb = 7
+    local ok6 = St.AddMatch(diffKB, "Bob-10")
+    check(ok6 == false, "tolerance: a different killing blow count is a real conflict")
 
     -- three strikes = blocked, their matches stop counting
     St.Strike("Bob-5"); St.Strike("Bob-5"); St.Strike("Bob-5")
@@ -532,6 +552,19 @@ do -- browser ordering and pages
     local _, clamp = B.Page(rows, 99)
     check(clamp == 3, "browser: page number clamped")
     check(#M.errors == 0, "browser pages: no errors")
+end
+
+do -- conflict: a flipped winner in the sender's favour loses
+    local M, ns = setup()
+    local St = ns.Store
+    local function game(t, winner)
+        return { t = t, map = 489, dur = 900, winner = winner, players = join(team(0, 5, 1000, 0, "Ann-"), team(1, 5, 1000, 0, "Bob-")) }
+    end
+    St.AddMatch(game(70000, 0), "Ann-1")          -- Ann's team (0) won
+    local ok, why = St.AddMatch(game(70010, 1), "Bob-2") -- Bob claims his team (1) won
+    check(not ok and (why == "conflict: tie" or why == "conflict: higher gain"),
+        "conflict: competing winner claims -> the version we had stays")
+    check(#M.errors == 0, "conflict flip: no errors")
 end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end
