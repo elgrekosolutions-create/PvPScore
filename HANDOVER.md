@@ -42,10 +42,10 @@ A GearScore-style PvP number on players for **WoW Forever** (modern Retail/Midni
 
 Debugging in game: dev deploys log everything. Ask the user to `/reload` (that writes SavedVariables), then
 `tools\bin\lua5.1.exe tools\log.lua 200 [category]` (categories: error, load, tooltip, stats, match, comm, store, ui).
-Raw data: `E:\World of Warcraft\_forever_\WTF\Account\402951030#1\SavedVariables\PvPScore.lua` (PvPScoreDB).
+Raw data: `E:\World of Warcraft\_forever_\WTF\Account\<account>\SavedVariables\PvPScore.lua` (PvPScoreDB).
 
 Backtest / dev seed:
-`tools\bin\lua5.1.exe tools\backtest.lua "E:/World of Warcraft/_forever_/WTF/Account/402951030#1/SavedVariables/PvPStatsHistory.lua" data/PvPScore/DevSeed.lua`
+`tools\bin\lua5.1.exe tools\backtest.lua "E:/World of Warcraft/_forever_/WTF/Account/<account>/SavedVariables/PvPStatsHistory.lua" data/PvPScore/DevSeed.lua`
 `deploy.bat` appends that seed to the installed Build.lua (dev only; `release.bat` never includes it).
 
 Release: bump `## Version:` in the .toc, add a `## <version>` section to `changelogs/PvPScore.md`,

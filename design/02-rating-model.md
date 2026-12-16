@@ -121,4 +121,4 @@ Full output in [scenarios-output.txt](scenarios-output.txt). Highlights (10v10, 
 | Weak player, 0 KB, 8 deaths | 3% | 0% | −1.61 | 1387 | 366 |
 | Top healer in a 40v40 | 0% | 10% | +1.35 | 1605 | 2552 |
 
-Backtest on the user's 27 PSH matches: Athrana 2249 (win rate 2079 from 26/34, performance 2420, 3 defender matches).
+Backtest on the user's 27 PSH matches: their main 2249 (win rate 2079 from 26/34, performance 2420, 3 defender matches).

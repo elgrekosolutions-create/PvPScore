@@ -461,9 +461,9 @@ do -- estimates: browser only
     local r = R.Recalc({ s = { w = 194, g = 237, t = 1 } }, {}, {}).s
     check(r.est and r.tier == "S" and r.perf > 2300, "estimate: 82% over 237 games estimates tier S")
     local M, ns = setup()
-    PvPScoreDB.stats["Steezy-Ftw"] = { w = 194, g = 237, t = 1 }
+    PvPScoreDB.stats["Veteran-Player"] = { w = 194, g = 237, t = 1 }
     ns.Store.Recalc()
-    local p = ns.Store.Get("Steezy-Ftw")
+    local p = ns.Store.Get("Veteran-Player")
     check(not ns.Display.Line(p):find("~") and not ns.Display.Line(p):find("S|r"), "estimate: not in the tooltip line")
     local _, wide = ns.Display.WideLines(p)
     check(not wide:find("Performance"), "estimate: not in the wide tooltip")

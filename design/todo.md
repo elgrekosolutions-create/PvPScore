@@ -4,7 +4,7 @@
 - [ ] Record AV objective column names the first time we play it (classification is by name).
 - [ ] Two addon users: confirm the have/want/match round trip per sync box.
 - [ ] `/pvps trust` or a browser tab for strikes, blocked peers, disputes.
-- [ ] Ask the Forever team whether reading other players' Statistics (achievement comparison) is fine for a public addon.
+- [ ] Ask the Forever team (web scan 2026-12-16: no Forever addon policy published, nothing on Statistics reads; fallback = addon-to-addon sync only) whether reading other players' Statistics (achievement comparison) is fine for a public addon.
 - [ ] Decide: single-source shared matches at half weight?
 
 ## Done in 0.1.0
