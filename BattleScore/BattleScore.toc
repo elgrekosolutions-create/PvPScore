@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: BattleScore
 ## Notes: GearScore-style PvP rating for players, from battleground win rate and scoreboard performance.
-## Version: 0.2.0
+## Version: 0.3.0
 ## Author: elgrekosolutions-create
 ## SavedVariables: BattleScoreDB
 ## SavedVariablesPerCharacter: BattleScoreCharDB
