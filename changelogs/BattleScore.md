@@ -1,6 +1,8 @@
 # BattleScore changelog
 
 ## Unreleased
+- Scanner: after a /reload or login it keeps scanning minimized; the first minimap right-click shows it
+  (it used to scan with no window, and the first right-click stopped it).
 - Scanner: click a player to target them (right-click still opens the player menu).
 
 ## 0.2.0

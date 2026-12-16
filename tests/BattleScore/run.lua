@@ -801,5 +801,15 @@ do -- scanner rows: the name area is a secure /targetexact button, kept unchange
     CreateFrame = real
     check(#M.errors == 0, "scanner row: no errors")
 end
+
+do -- scanner still on after a reload: carries on minimized, first right-click shows it
+    local M, ns = setup({ db = { profile = { scan = { on = true, min = 1800 } } } })
+    local Sc = ns.Scanner
+    check(ns.db.scan.on and Sc.minimized, "scanner reload: on and minimized")
+    Sc.Click()
+    check(ns.db.scan.on and Sc.frame and Sc.frame:IsShown(), "scanner reload: first right-click shows it, still on")
+    ns.db.scan.on = false
+    check(#M.errors == 0, "scanner reload: no errors")
+end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

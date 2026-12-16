@@ -97,7 +97,11 @@ local function update()
     end
     if Scan.frame and Scan.frame:IsShown() then Scan:Refresh() end
 end
-ns:On("ID_LOADED", update)
+-- still on after a /reload or login: carry on minimized (the window isn't open yet), so the minimap shows it
+ns:On("ID_LOADED", function()
+    if ns.db.scan.on then Scan.minimized = true end
+    update()
+end)
 ns:On("ID_CONFIG_CHANGED", function(path) if path[1] == "scan" then update() end end)
 --- New players at or above the minimum since the window was last seen. Marks them as notified.
 function Scan.NewFinds()
