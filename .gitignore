@@ -1,5 +1,6 @@
 *.zip
 !releases/**/*.zip
+releases/*/next/
 
 # Personal dev data (logs, SavedVariables backups)
 logs/

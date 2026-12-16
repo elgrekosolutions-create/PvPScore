@@ -18,10 +18,15 @@ Addon notes: [notes/BattleScore.md](notes/BattleScore.md)
 - `test.bat <Addon> [deploy]`: luac syntax check, luacheck, `tests/<Addon>/run.lua`; deploys if all pass.
   **After every change run `test.bat <Addon> deploy`**, then the user does /reload.
 - `deploy.bat <Addon> [link]`: backs up SavedVariables to `data/<Addon>/`, robocopy /MIR into the game, writes
-  `Build.lua` with `ns.devInstall = true` and `logs/<Addon>/CURRENT_BUILD.txt`.
-- `release.bat <Addon>`: needs a bumped `## Version:` and a `## <version>` section in `changelogs/<Addon>.md`;
-  runs tests, writes `releases/<Addon>/<version>/` (zip, changelog, manifest). Never overwrite a released folder.
-  Then commit and `git tag <Addon>-v<version>`. Uses Windows' `tar.exe` (Git's GNU tar writes a tar named .zip).
+  `Build.lua` with `ns.devInstall = true` and `logs/<Addon>/CURRENT_BUILD.txt`, then runs `release.bat <Addon> snapshot`.
+- **Changelog as we go**: every user-visible change gets a line under `## Unreleased` at the top of
+  `changelogs/<Addon>.md` in the same turn (player-facing wording).
+- `release.bat <Addon> snapshot` (every deploy): rebuilds `releases/<Addon>/next/` (gitignored) = zip of the deployed
+  code at the CURRENT version + the Unreleased section. Always ready to upload if the user asks.
+- `release.bat <Addon> bump [patch|minor|major]` ONLY when the user is uploading: bumps `## Version:` (default minor),
+  renames `## Unreleased` to `## <version>`, runs tests, writes `releases/<Addon>/<version>/` (zip, changelog,
+  manifest); refuses if it exists. Then commit, `git tag <Addon>-v<version>`, push the tag, add a fresh
+  `## Unreleased`. Never overwrite a released folder. Uses Windows' `tar.exe` (Git's GNU tar writes a tar named .zip).
 
 ## Source of truth for abilities (check FIRST, never guess)
 - `reference/forever/spells.tsv` = every Forever ability/talent: ID, name, class, tree, kind, rank, tooltip text.

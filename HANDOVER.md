@@ -48,8 +48,10 @@ Backtest / dev seed:
 `tools\bin\lua5.1.exe tools\backtest.lua "E:/World of Warcraft/_forever_/WTF/Account/<account>/SavedVariables/PvPStatsHistory.lua" data/BattleScore/DevSeed.lua`
 `deploy.bat` appends that seed to the installed Build.lua (dev only; `release.bat` never includes it).
 
-Release: bump `## Version:` in the .toc, add a `## <version>` section to `changelogs/BattleScore.md`,
-`release.bat BattleScore`, commit, `git tag BattleScore-v<version>`, push with tags.
+Changelog: add each user-visible change under `## Unreleased` in `changelogs/BattleScore.md` as you go. Every deploy
+refreshes `releases/BattleScore/next/` (zip + Unreleased notes, gitignored).
+Release (only when the user uploads): `release.bat BattleScore bump [patch|minor|major]`, commit,
+`git tag BattleScore-v<version>`, `git push origin <tag>`, `gh release create`, add a fresh `## Unreleased`.
 
 ## Rules that bit us (keep them)
 - **Secret values**: route every possibly-secret API read through `ns.Secret` (`S.Num`, `S.Str`, `S.Bool`, `S.Call`).

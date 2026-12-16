@@ -41,4 +41,6 @@ if exist "%~dp0data\%NAME%\DevSeed.lua" type "%~dp0data\%NAME%\DevSeed.lua" >> "
 if not exist "%~dp0logs\%NAME%" mkdir "%~dp0logs\%NAME%"
 > "%~dp0logs\%NAME%\CURRENT_BUILD.txt" echo v%VERSION% build %STAMP%
 echo Deployed %NAME% v%VERSION% build %STAMP% - type /reload in game.
+rem a ready-to-upload zip of exactly this code + the changelog's "## Unreleased" section in releases\%NAME%\next\
+call "%~dp0release.bat" %NAME% snapshot >nul || echo Release snapshot FAILED (deploy itself is fine)
 exit /b 0

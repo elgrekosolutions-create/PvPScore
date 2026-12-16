@@ -1,6 +1,6 @@
 # BattleScore changelog
 
-## 0.2.1
+## Unreleased
 - Scanner: click a player to target them (right-click still opens the player menu).
 
 ## 0.2.0

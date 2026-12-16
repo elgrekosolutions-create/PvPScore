@@ -1,6 +1,7 @@
 # Releases
 
-One folder per released version, created by `release.bat BattleScore`:
+`next/` (gitignored) is rebuilt on every deploy: a zip of the current code plus the changelog's `## Unreleased`
+section, ready to upload. Released versions get their own folder, created by `release.bat BattleScore bump`:
 
 ```
 releases/BattleScore/<version>/
