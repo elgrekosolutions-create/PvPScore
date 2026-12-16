@@ -47,20 +47,41 @@ function B.Rows(search, filter, sortCol, desc)
         if keep and mine and not mine[key] then keep = false end
         if keep then rows[#rows + 1] = { key = key, r = r } end
     end
-    sortCol = sortCol or "final"
+    if not sortCol then sortCol, desc = "last", true end -- default: most recently seen first
     local function val(row)
         if sortCol == "name" then return row.key:lower() end
         if sortCol == "class" then return row.r.class or "" end
         if sortCol == "tier" then return TIER_ORDER[row.r.tier or ""] or 0 end
         return row.r[sortCol] or -1
     end
+    -- you are always first, whatever the sort; everyone else by the chosen column
+    local me = ns.Util.FullName("player")
     table.sort(rows, function(a, b)
+        if a.key == me then return b.key ~= me end
+        if b.key == me then return false end
         local x, y = val(a), val(b)
         if x == y then return a.key < b.key end
         if desc then return x > y end
         return x < y
     end)
+    if me and rows[1] and rows[1].key == me then rows[1].me = true end
     return rows
+end
+
+B.PAGE_SIZE = 100
+
+--- One page of rows (your own row repeats at the top of every page). Returns rows, page, pages.
+function B.Page(rows, page)
+    local mine = rows[1] and rows[1].me and rows[1] or nil
+    local first = mine and 2 or 1
+    local others = #rows - first + 1
+    local pages = math.max(1, math.ceil(others / B.PAGE_SIZE))
+    page = math.max(1, math.min(page or 1, pages))
+    local out = {}
+    if mine then out[1] = mine end
+    local from = first + (page - 1) * B.PAGE_SIZE
+    for i = from, math.min(#rows, from + B.PAGE_SIZE - 1) do out[#out + 1] = rows[i] end
+    return out, page, pages
 end
 
 --- The player's stored matches, newest first, with how each one moved their ratings:
@@ -147,7 +168,7 @@ function B:Build()
     f:SetPoint(pos.point, UIParent, pos.point, pos.x, pos.y)
     f.TitleText:SetText("PvPScore - Players")
     tinsert(UISpecialFrames, f:GetName())
-    self.frame, self.filter, self.sortCol, self.sortDesc = f, "all", "final", true
+    self.frame, self.filter, self.sortCol, self.sortDesc, self.page = f, "all", "last", true, 1
 
     local search = CreateFrame("EditBox", nil, f, "SearchBoxTemplate")
     search:SetSize(200, 20)
@@ -155,7 +176,7 @@ function B:Build()
     search:HookScript("OnTextChanged", function(eb)
         local token = {}
         B.token = token
-        C_Timer.After(0.25, function() if B.token == token then B.search = eb:GetText(); B:Refresh() end end)
+        C_Timer.After(0.25, function() if B.token == token then B.search, B.page = eb:GetText(), 1; B:Refresh() end end)
     end)
 
     local dd = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
@@ -163,11 +184,22 @@ function B:Build()
     dd:SetPoint("LEFT", search, "RIGHT", 14, 0)
     dd:SetupMenu(function(_, root)
         for _, fl in ipairs(B.FILTERS) do
-            root:CreateRadio(fl.label, function() return B.filter == fl.id end, function() B.filter = fl.id; B:Refresh() end)
+            root:CreateRadio(fl.label, function() return B.filter == fl.id end,
+                function() B.filter, B.page = fl.id, 1; B:Refresh() end)
         end
     end)
+    local function pager(text, step)
+        local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+        b:SetSize(26, 22); b:SetText(text)
+        b:SetScript("OnClick", function() B.page = (B.page or 1) + step; B:Refresh() end)
+        return b
+    end
+    self.prev = pager("<", -1)
+    self.prev:SetPoint("LEFT", dd, "RIGHT", 12, 0)
+    self.next = pager(">", 1)
+    self.next:SetPoint("LEFT", self.prev, "RIGHT", 2, 0)
     self.count = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    self.count:SetPoint("LEFT", dd, "RIGHT", 12, 0)
+    self.count:SetPoint("LEFT", self.next, "RIGHT", 10, 0)
 
     local x = 16
     for _, col in ipairs(B.COLS) do
@@ -179,6 +211,7 @@ function B:Build()
         h:SetScript("OnClick", function()
             if B.sortCol == col.id then B.sortDesc = not B.sortDesc
             else B.sortCol, B.sortDesc = col.id, col.num and true or false end
+            B.page = 1
             B:Refresh()
         end)
         x = x + col.width + 6
@@ -222,11 +255,14 @@ function B:InitRow(row, data)
             row.cells[i] = fs
             x = x + col.width + 6
         end
+        row.meBg = row:CreateTexture(nil, "BACKGROUND")
+        row.meBg:SetAllPoints(); row.meBg:SetColorTexture(1, 0.82, 0, 0.12)
         local hl = row:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints(); hl:SetColorTexture(1, 1, 1, 0.08)
         row:SetScript("OnClick", function(s) B:Select(s.data) end)
     end
     row.data = data
+    row.meBg:SetShown(data.me == true)
     local r = data.r
     local function num(v) return v and string.format("%d", v + 0.5) or "" end
     local vals = {
@@ -257,9 +293,16 @@ end
 
 function B:Refresh()
     if not (self.frame and self.frame:IsShown()) then return end
-    local rows = B.Rows(self.search, self.filter, self.sortCol, self.sortDesc)
+    local all = B.Rows(self.search, self.filter, self.sortCol, self.sortDesc)
+    local rows, page, pages = B.Page(all, self.page)
+    self.page = page
     self.box:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants.RetainScrollPosition)
-    self.count:SetText(string.format("%d players", #rows))
+    self.prev:SetEnabled(page > 1)
+    self.next:SetEnabled(page < pages)
+    local sortName = self.sortCol
+    for _, c in ipairs(B.COLS) do if c.id == self.sortCol then sortName = c.label end end
+    self.count:SetText(string.format("%d players  -  page %d/%d  -  by %s %s", #all, page, pages, sortName,
+        self.sortDesc and "(high first)" or "(low first)"))
 end
 
 function B:Toggle()

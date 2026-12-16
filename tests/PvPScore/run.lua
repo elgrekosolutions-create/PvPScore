@@ -514,5 +514,24 @@ do -- browser history when the matches are already inside the player's Statistic
     check(h[1].inStats and h[1].dTeam < 0, "history: a lost match inside Statistics shows its - share")
     check(#M.errors == 0, "history (stats): no errors")
 end
+
+do -- browser ordering and pages
+    local M, ns = setup()
+    local B = ns.Browser
+    for i = 1, 250 do PvPScoreDB.stats[string.format("P%03d-X", i)] = { w = i % 10, g = 10, t = 1000 + i } end
+    ns.Store.Recalc()
+    local rows = B.Rows("", "all") -- default: most recently seen first
+    check(rows[1].key == "Me-Surname" and rows[1].me, "browser: you are always on top")
+    check(rows[2].key == "P250-X" and rows[3].key == "P249-X", "browser: default order is most recent first")
+    local byScore = B.Rows("", "all", "final", false)
+    check(byScore[1].me and byScore[2].r.final <= byScore[3].r.final, "browser: column sort keeps you on top")
+    local p1, page, pages = B.Page(rows, 1)
+    check(pages == 3 and #p1 == B.PAGE_SIZE + 1 and p1[1].me, "browser: 100 per page, you repeat on every page")
+    local p3, page3 = B.Page(rows, 3)
+    check(page3 == 3 and #p3 == 1 + 50 and p3[1].me and p3[2].key ~= p1[2].key, "browser: last page")
+    local _, clamp = B.Page(rows, 99)
+    check(clamp == 3, "browser: page number clamped")
+    check(#M.errors == 0, "browser pages: no errors")
+end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end
