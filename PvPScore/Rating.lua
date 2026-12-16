@@ -5,6 +5,7 @@
 --   Performance: recency-weighted average of the last 10 match scores.
 -- Everything is recomputed from stored matches (R.Recalc). Old matches are folded into a per-player
 -- summary (R.Fold) that keeps the same information the rating uses, so nothing changes when they go.
+-- Design: design/02-rating-model.md
 local _, ns = ...
 ns = ns or {}
 
@@ -13,6 +14,12 @@ ns.Rating = R
 
 R.BASE = 1500
 
+local function clamp(v, lo, hi) if v < lo then return lo elseif v > hi then return hi end return v end
+R.clamp = clamp
+local LOG2 = math.log(2)
+local function log2(x) return math.log(x) / LOG2 end
+local function tanh(x) local e = math.exp(2 * x); return (e - 1) / (e + 1) end
+
 R.cfg = {
     -- win rate: 1500 + span * tanh((w - 0.5) / soft), w pulled toward 50% until fullGames are known
     teamSpan = 1300, teamSoft = 0.188, teamFullGames = 100,
@@ -20,14 +27,57 @@ R.cfg = {
     perfSpan = 1300, perfSoft = 1.2, perfFullMatches = 10, window = 10, decay = 0.9,
     -- match score weights (each term is a log2 ratio clipped to +-2)
     wOutput = 0.60, wKB = 0.15, wDeaths = 0.15, wObj = 0.10,
-    fullDuration = 600, -- matches shorter than this (seconds) count less
+    defenderBonus = 0.05, -- small bonus added to the match score of a defender
+    -- duration: the first minute is gates/running and doesn't count; a quick decisive match still counts
+    skipSeconds = 60, fullDuration = 540, minWeight = 0.5,
+    -- win rate vs performance disagreement worth flagging
+    tagGap = 400,
 }
 
-local function clamp(v, lo, hi) if v < lo then return lo elseif v > hi then return hi end return v end
-R.clamp = clamp
-local LOG2 = math.log(2)
-local function log2(x) return math.log(x) / LOG2 end
-local function tanh(x) local e = math.exp(2 * x); return (e - 1) / (e + 1) end
+-- Objective categories, worth per battleground (instance map id). Columns are classified by name,
+-- so new or unseen columns (Alterac Valley) fall into a category without an id table.
+R.OBJ_DEFAULT = { assault = 1.0, defend = 1.3, cap = 1.0, ret = 0.7, other = 0.5 }
+R.OBJ_WEIGHTS = {
+    [529] = { assault = 1.0, defend = 1.5, cap = 1.0, ret = 0.7, other = 0.5 },  -- Arathi Basin: a defence beats an assault
+    [489] = { assault = 1.0, defend = 1.0, cap = 2.0, ret = 0.8, other = 0.5 },  -- Warsong Gulch: a capture beats a return
+    [2997] = { assault = 1.0, defend = 1.5, cap = 0.3, ret = 0.7, other = 0.5 }, -- Darkspear Islands: bases like AB, flags little
+    [30] = { assault = 0.4, defend = 1.5, cap = 0.4, ret = 0.7, other = 0.3 },   -- Alterac Valley: zerg caps cheap, defences dear
+}
+
+--- Column name -> category
+function R.ObjCategory(name)
+    name = (name or ""):lower()
+    if name:find("defend") then return "defend" end
+    if name:find("assault") then return "assault" end
+    if name:find("return") then return "ret" end
+    if name:find("captur") then return "cap" end
+    return "other"
+end
+
+--- Weighted objective value of a player's line; p.o = { [category] = count }, older records only have p.obj.
+function R.ObjValue(p, map)
+    if type(p.o) ~= "table" then return p.obj or 0 end
+    local w = R.OBJ_WEIGHTS[map] or R.OBJ_DEFAULT
+    local v = 0
+    for cat, n in pairs(p.o) do v = v + (w[cat] or w.other) * n end
+    return v
+end
+
+--- Defender: their objectives are mostly defending (bases defended, flags returned in WSG).
+-- Positions of other players can't be read, so the scoreboard is the evidence.
+function R.IsDefender(p, map)
+    local o = p.o
+    if type(o) ~= "table" then return false end
+    local def = (o.defend or 0) + (map == 489 and (o.ret or 0) or 0)
+    local att = (o.assault or 0) + (o.cap or 0)
+    return def >= 1 and def >= att
+end
+
+function R.MatchWeight(dur)
+    local c = R.cfg
+    local played = math.max(0, (dur or 0) - c.skipSeconds)
+    return clamp(c.minWeight + (1 - c.minWeight) * played / c.fullDuration, c.minWeight, 1)
+end
 
 -- ------------------------------------------------------------------ win rate
 function R.TeamRating(wins, games)
@@ -42,27 +92,29 @@ end
 
 -- ------------------------------------------------------------------ one match
 --- Scores every player of a finished match.
--- match.players = { { key, team (0/1), dmg, heal, kb, deaths, obj }, ... }
+-- match = { map, dur, players = { { key, team (0/1), dmg, heal, kb, deaths, o = {category = count} }, ... } }
 -- Output share = damage / own team damage * team size        (1.0 = a fair share of the team's damage)
 --              + healing / ENEMY team damage * team size      (1.0 = healed back a fair share of what the enemy dealt)
 -- so pure damage, pure healing and hybrids sit on one scale, with or without healers on either side.
--- Returns { [key] = { s, out, D, H, kb, deaths, obj } }, weight (0.2..1, from duration).
+-- Returns { [key] = { s, out, D, H, kb, deaths, obj, def } }, weight (minWeight..1, from duration).
 function R.MatchScores(match)
     local c = R.cfg
     local ps = match.players or {}
     local dmg, n = { [0] = 0, [1] = 0 }, { [0] = 0, [1] = 0 }
     local sKB, sD, sObj, all = 0, 0, 0, 0
-    for _, p in ipairs(ps) do
+    local objv = {}
+    for i, p in ipairs(ps) do
         local t = p.team
         if t == 0 or t == 1 then
+            objv[i] = R.ObjValue(p, match.map)
             dmg[t], n[t] = dmg[t] + (p.dmg or 0), n[t] + 1
-            sKB, sD, sObj, all = sKB + (p.kb or 0), sD + (p.deaths or 0), sObj + (p.obj or 0), all + 1
+            sKB, sD, sObj, all = sKB + (p.kb or 0), sD + (p.deaths or 0), sObj + objv[i], all + 1
         end
     end
     local res = {}
     if all < 2 then return res, 0 end
     local mKB, mD, mObj = sKB / all, sD / all, sObj / all
-    for _, p in ipairs(ps) do
+    for i, p in ipairs(ps) do
         local t = p.team
         if t == 0 or t == 1 then
             local D = dmg[t] > 0 and (p.dmg or 0) / dmg[t] * n[t] or 0
@@ -74,59 +126,107 @@ function R.MatchScores(match)
             local s, wsum = c.wOutput * tOut + c.wKB * tKB + c.wDeaths * tD, c.wOutput + c.wKB + c.wDeaths
             local tObj
             if mObj > 0 then
-                tObj = clamp(log2(((p.obj or 0) + 1) / (mObj + 1)), -2, 2)
+                tObj = clamp(log2((objv[i] + 1) / (mObj + 1)), -2, 2)
                 s, wsum = s + c.wObj * tObj, wsum + c.wObj
             end
-            res[p.key] = { s = s / wsum, out = out, D = D, H = H, kb = tKB, deaths = tD, obj = tObj }
+            s = s / wsum
+            local def = R.IsDefender(p, match.map)
+            if def then s = s + c.defenderBonus end
+            res[p.key] = { s = s, out = out, D = D, H = H, kb = tKB, deaths = tD, obj = tObj, def = def }
         end
     end
-    return res, clamp((match.dur or 0) / c.fullDuration, 0.2, 1)
+    return res, R.MatchWeight(match.dur)
 end
 
 -- ------------------------------------------------------------------ performance
---- entries: { {s, w, t}, ... } oldest first. Uses the newest `window`, newest weighs most.
+--- entries: { {s, w, t, def}, ... } oldest first. Uses the newest `window`, newest weighs most.
+-- Returns rating, matches used, defender matches among them.
 function R.PerfRating(entries)
     local c = R.cfg
     local count = #entries
-    if count == 0 then return R.BASE, 0 end
+    if count == 0 then return R.BASE, 0, 0 end
     local first = math.max(1, count - c.window + 1)
-    local sw, ws, age, mass = 0, 0, 0, 0
+    local sw, ws, age, mass, defs = 0, 0, 0, 0, 0
     for i = count, first, -1 do
         local e = entries[i]
         local w = (c.decay ^ age) * (e.w or 1)
         sw, ws, age, mass = sw + w, ws + w * e.s, age + 1, mass + (e.w or 1)
+        if e.def then defs = defs + 1 end
     end
     local used = count - first + 1
     local avg = sw > 0 and ws / sw or 0
     local conf = math.min(1, mass / c.perfFullMatches) -- short matches add less confidence
-    return R.BASE + c.perfSpan * tanh(avg / c.perfSoft) * conf, used
+    return R.BASE + c.perfSpan * tanh(avg / c.perfSoft) * conf, used, defs
 end
 
 function R.Final(team, perf) return (team + perf) / 2 end
 
--- ------------------------------------------------------------------ ids, folding, recalculation
--- Same scoreboard on every client -> same id, so a match shared by several friends counts once.
-function R.MatchId(m)
-    local keys, sKB, sD, sDmg, sHeal = {}, 0, 0, 0, 0
-    for _, p in ipairs(m.players or {}) do
-        keys[#keys + 1] = p.key
-        sKB, sD = sKB + (p.kb or 0), sD + (p.deaths or 0)
-        sDmg, sHeal = sDmg + (p.dmg or 0), sHeal + (p.heal or 0)
-    end
+--- Flags a big disagreement between win rate and performance.
+-- "underdog": plays well, loses a lot (bad luck or bad teams). "carried": wins a lot, plays below average.
+function R.Tag(team, perf)
+    local gap = R.cfg.tagGap
+    if perf - team >= gap and team < R.BASE then return "underdog" end
+    if team - perf >= gap and perf < R.BASE then return "carried" end
+    return nil
+end
+
+-- ------------------------------------------------------------------ ids and checks
+local function hashKeys(m)
+    local keys = {}
+    for _, p in ipairs(m.players or {}) do keys[#keys + 1] = p.key end
     table.sort(keys)
     local h = 5381
     local s = table.concat(keys, ",")
     for i = 1, #s do h = (h * 33 + s:byte(i)) % 2147483647 end
-    return string.format("%s:%s:%x:%d:%d:%d:%d", tostring(m.map or "?"), tostring(m.winner or "-"), h, sKB, sD,
+    return h
+end
+
+--- Same scoreboard on every client -> same id, so a match shared by several friends counts once.
+function R.MatchId(m)
+    local sKB, sD, sDmg, sHeal = 0, 0, 0, 0
+    for _, p in ipairs(m.players or {}) do
+        sKB, sD = sKB + (p.kb or 0), sD + (p.deaths or 0)
+        sDmg, sHeal = sDmg + (p.dmg or 0), sHeal + (p.heal or 0)
+    end
+    return string.format("%s:%s:%x:%d:%d:%d:%d", tostring(m.map or "?"), tostring(m.winner or "-"), hashKeys(m), sKB, sD,
         math.floor(sDmg), math.floor(sHeal))
 end
 
+--- Same battleground (same map and players) regardless of the numbers: two versions of it are a conflict.
+function R.GroupKey(m)
+    return string.format("%s:%x", tostring(m.map or "?"), hashKeys(m))
+end
+
+--- Plausibility of a scoreboard. Returns true, or false and a reason.
+function R.Plausible(m)
+    local dur = m.dur or 0
+    if dur < 60 or dur > 4 * 3600 then return false, "duration" end
+    local n, dmg, heal, kb, deaths = { [0] = 0, [1] = 0 }, { [0] = 0, [1] = 0 }, { [0] = 0, [1] = 0 },
+        { [0] = 0, [1] = 0 }, { [0] = 0, [1] = 0 }
+    for _, p in ipairs(m.players or {}) do
+        local t = p.team
+        n[t], dmg[t], heal[t] = n[t] + 1, dmg[t] + (p.dmg or 0), heal[t] + (p.heal or 0)
+        kb[t], deaths[t] = kb[t] + (p.kb or 0), deaths[t] + (p.deaths or 0)
+        if (p.kb or 0) > 300 or (p.deaths or 0) > 300 then return false, "kills" end
+        if type(p.o) == "table" then
+            for _, v in pairs(p.o) do if type(v) ~= "number" or v < 0 or v > 100 then return false, "objectives" end end
+        end
+    end
+    if n[0] < 1 or n[1] < 1 or n[0] > 40 or n[1] > 40 then return false, "team size" end
+    for t = 0, 1 do
+        if kb[t] > deaths[1 - t] + 10 then return false, "killing blows exceed enemy deaths" end
+        if heal[t] > 3 * dmg[1 - t] + 100000 * n[t] then return false, "healing far above enemy damage" end
+    end
+    return true
+end
+
+-- ------------------------------------------------------------------ folding, recalculation
 local function counts(stat, t)
     return not stat or (t or 0) > (stat.t or 0)
 end
 
 --- Folds one match into the per-player summaries (the dummy entries that replace erased matches).
--- summary = { n, w, t1, last = { {s, w, t}, ... up to window } }
+-- summary = { n, w, t1, last = { {s, w, t, def}, ... up to window } }
 function R.Fold(summaries, m)
     local scores, weight = R.MatchScores(m)
     for _, p in ipairs(m.players or {}) do
@@ -140,17 +240,18 @@ function R.Fold(summaries, m)
             end
             sum.t1 = math.max(sum.t1, m.t or 0)
             local last = sum.last
-            last[#last + 1] = { s = sc.s, w = weight, t = m.t or 0 }
+            last[#last + 1] = { s = sc.s, w = weight, t = m.t or 0, def = sc.def or nil }
             table.sort(last, function(a, b) return a.t < b.t end)
             while #last > R.cfg.window do table.remove(last, 1) end
         end
     end
 end
 
---- Recomputes every player from scratch.
+--- Recomputes every player from scratch. Disputed matches (m.disputed) are skipped.
 -- stats[key] = { w, g, t } (Statistics read at time t), summaries as above, matches = array of match records.
--- Returns players[key] = { team, perf, final, wins, games, pn }
+-- Returns players[key] = { team, perf, final, wins, games, pn, defs, verified, tag }
 function R.Recalc(stats, summaries, matches)
+    stats = stats or {}
     local acc = {}
     local function A(k)
         local a = acc[k]
@@ -163,7 +264,7 @@ function R.Recalc(stats, summaries, matches)
         for i, e in ipairs(sum.last or {}) do a.entries[i] = e end
     end
     local list = {}
-    for _, m in ipairs(matches or {}) do list[#list + 1] = m end
+    for _, m in ipairs(matches or {}) do if not m.disputed then list[#list + 1] = m end end
     table.sort(list, function(a, b) return (a.t or 0) < (b.t or 0) end)
     for _, m in ipairs(list) do
         local scores, weight = R.MatchScores(m)
@@ -175,18 +276,19 @@ function R.Recalc(stats, summaries, matches)
                     a.games = a.games + 1
                     if p.team == m.winner then a.wins = a.wins + 1 end
                 end
-                a.entries[#a.entries + 1] = { s = sc.s, w = weight, t = m.t or 0 }
+                a.entries[#a.entries + 1] = { s = sc.s, w = weight, t = m.t or 0, def = sc.def or nil }
             end
         end
     end
-    for k in pairs(stats or {}) do A(k) end
+    for k in pairs(stats) do A(k) end
     local out = {}
     for k, a in pairs(acc) do
         local st = stats[k]
         local wins, games = a.wins + (st and st.w or 0), a.games + (st and st.g or 0)
         local team = R.TeamRating(wins, games)
-        local perf, pn = R.PerfRating(a.entries)
-        out[k] = { team = team, perf = perf, final = R.Final(team, perf), wins = wins, games = games, pn = pn }
+        local perf, pn, defs = R.PerfRating(a.entries)
+        out[k] = { team = team, perf = perf, final = R.Final(team, perf), wins = wins, games = games, pn = pn,
+            defs = defs, verified = st ~= nil or nil, tag = pn >= 3 and R.Tag(team, perf) or nil }
     end
     return out
 end

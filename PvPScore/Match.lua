@@ -14,11 +14,30 @@ local function inBattleground()
     return t == "pvp"
 end
 
-local function sumStats(stats)
-    local total = 0
-    if type(stats) ~= "table" then return 0 end
-    for _, st in ipairs(stats) do total = total + (S.Num(st.pvpStatValue) or 0) end
-    return total
+-- column id -> category ("assault", "defend", "cap", "ret", "other"), from the game's column names
+local function columnCategories()
+    local cats = {}
+    if not C_PvP.GetMatchPVPStatColumns then return cats end
+    local ok, cols = S.Call(C_PvP.GetMatchPVPStatColumns)
+    if not ok or type(cols) ~= "table" then return cats end
+    for _, col in ipairs(cols) do
+        local id = S.Num(col.pvpStatID)
+        if id then cats[id] = R.ObjCategory(S.Str(col.name)) end
+    end
+    return cats
+end
+
+local function objectives(stats, cats)
+    local o = {}
+    if type(stats) ~= "table" then return o end
+    for _, st in ipairs(stats) do
+        local id, v = S.Num(st.pvpStatID), S.Num(st.pvpStatValue)
+        if id and v and v > 0 then
+            local cat = cats[id] or "other"
+            o[cat] = (o[cat] or 0) + v
+        end
+    end
+    return o
 end
 
 -- name from the scoreboard -> "Name-Surname"
@@ -32,10 +51,11 @@ local function keyOf(name)
     return name
 end
 
---- Reads the scoreboard: { players = { {key, team, dmg, heal, kb, deaths, obj, class} }, secret = count }
+--- Reads the scoreboard: { players = { {key, team, dmg, heal, kb, deaths, o, class} }, secret = count }
 function Match.Read()
     local n = S.Num((select(2, S.Call(GetNumBattlefieldScores)))) or 0
     local players, seen, secret = {}, {}, 0
+    local cats = columnCategories()
     for i = 1, n do
         local ok, s = S.Call(C_PvP.GetScoreInfo, i)
         if ok and type(s) == "table" then
@@ -48,7 +68,7 @@ function Match.Read()
                 players[#players + 1] = {
                     key = key, team = team, dmg = dmg or 0, heal = heal or 0,
                     kb = S.Num(s.killingBlows) or 0, deaths = S.Num(s.deaths) or 0,
-                    obj = sumStats(s.stats), class = S.Str(s.classToken),
+                    o = objectives(s.stats, cats), class = S.Str(s.classToken),
                 }
             end
         end
@@ -71,7 +91,8 @@ function Match.Store(m, winner, dur)
     local cur = PvPScoreCharDB.match
     if cur and cur.done then return false end
     local rec = {
-        t = time(), map = cur and cur.map, name = cur and cur.name, dur = dur, winner = winner, players = m.players,
+        t = GetServerTime and GetServerTime() or time(), map = cur and cur.map, name = cur and cur.name,
+        dur = dur, winner = winner, players = m.players,
     }
     local me = ns.Util.FullName("player")
     local before = me and ns.Store.Get(me)

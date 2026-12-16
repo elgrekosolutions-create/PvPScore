@@ -1,0 +1,31 @@
+# PvPScore: overview and decisions
+
+## Goal
+A GearScore-style number on every player, but for PvP: how good they are in battlegrounds.
+Shown in the tooltip (and the character and inspect windows), coloured like GearScore. Everything is read **out of combat**.
+
+## Decisions (with the user, 2026-12-16)
+| # | Decision |
+|---|---|
+| 1 | Two ratings, both **1500 at neutral**: **win rate** and **performance**. Final = (win rate + performance) / 2. |
+| 2 | 1500 shows **yellow**. GearScore-style ladder above and below it (see 02). |
+| 3 | Win rate comes from the game's **Statistics** (BGs won / played) and is treated as the truth. **66% over 100 games = 2400** (gladiator). |
+| 4 | Few games = small moves (no lucky streaks): win rate leans toward 50% until 100 games are known. |
+| 5 | Performance compares each player with **the others in the same BG**: damage, healing, killing blows, deaths, objectives, BG size, duration. |
+| 6 | Healing is measured as **the share of the enemy team's damage that was healed back**, times team size. It works with no healers on either side, and hybrids get credit for damage and healing. |
+| 7 | Performance uses only the **last 10 matches**, newest weighted most (gear and levels change). |
+| 8 | Show the split (win rate / performance) with its own colours. Flag players whose win rate and performance disagree a lot (**Underdog** / **Carried**). |
+| 9 | The **first minute** of a match doesn't count (gates, running). Quick decisive matches still count for a fair amount (a 4-minute match weighs 0.67). |
+| 10 | Objectives are weighted per BG: AB defends > assaults; WSG captures > returns; Darkspear bases like AB, flag captures little; AV captures little, defences a lot. |
+| 11 | **Defenders** (mostly defend objectives) get a small bonus and a tooltip tag. |
+| 12 | Everything is **recomputed from stored match history**. Old matches are folded into a summary entry per player that keeps what the rating needs, never just deleted. |
+| 13 | BG results are **shared with friendly addon users** (guild, party) so scores are rebuilt from more matches. Conflicting or tampered data has to be handled (see 04). |
+| 14 | Dev installs are seeded from the user's **PvP Stats & History** saved data; it was also used to backtest. |
+
+## Documents
+- [01-data-sources.md](01-data-sources.md): what the game lets us read, IDs, what's confirmed.
+- [02-rating-model.md](02-rating-model.md): every formula and constant, with sample outputs.
+- [03-architecture.md](03-architecture.md): modules, saved data, recomputation and folding.
+- [04-sharing-and-trust.md](04-sharing-and-trust.md): protocol and the rules against bad data.
+- [05-roadmap.md](05-roadmap.md) and [todo.md](todo.md).
+- [scenarios-output.txt](scenarios-output.txt): output of `tools\bin\lua5.1.exe tools\scenarios.lua`.

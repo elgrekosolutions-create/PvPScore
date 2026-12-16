@@ -1,0 +1,90 @@
+dmg% = share of own team's damage, heal% = healing as a share of the ENEMY team's damage
+D/H = those shares x team size (1.00 = fair share), out = D + H, score = weighted log2 terms
+1 BG / 10 BGs = performance rating after 1 or 10 such matches in a row (1500 = neutral)
+
+== 10v10, both sides have 2 healers; heal1 is top healer  (duration 15 min, weight 1.00)
+  player       dmg%  heal%      D      H    out     kb  death   score   1 BG 10 BGs
+  heal1          2%    32%   0.24   3.17   3.41  +0.00  +0.96   +1.21   1599   2493
+  heal2          2%    18%   0.24   1.79   2.02  +0.00  -0.04   +0.60   1560   2105
+  dps1          12%     1%   1.19   0.08   1.27  +0.00  -0.04   +0.20   1522   1716
+
+== 10v10, enemy has NO healer; we have one  (duration 15 min, weight 1.00)
+  player       dmg%  heal%      D      H    out     kb  death   score   1 BG 10 BGs
+  heal1          2%    25%   0.18   2.50   2.68  +0.00  +0.00   +0.85   1580   2295
+  dps1          11%     0%   1.09   0.04   1.13  +0.00  +0.00   +0.10   1511   1612
+  e1            10%     0%   1.00   0.04   1.04  +0.00  +0.00   +0.03   1503   1533
+
+== 10v10, hybrid: 40k damage AND 35k healing, no other healer  (duration 15 min, weight 1.00)
+  player       dmg%  heal%      D      H    out     kb  death   score   1 BG 10 BGs
+  hyb1          14%    14%   1.37   1.40   2.77  +0.69  +0.40   +1.04   1591   2412
+  dps1          10%     0%   0.96   0.02   0.98  -0.05  -0.02   -0.03   1497   1469
+  eh1            2%    17%   0.20   1.71   1.91  -0.05  -0.02   +0.55   1556   2059
+
+== 10v10, p1 = damage carry, p2 = weak/AFK-ish, p3 = average  (duration 15 min, weight 1.00)
+  player       dmg%  heal%      D      H    out     kb  death   score   1 BG 10 BGs
+  p1            22%     0%   2.20   0.03   2.23  +1.62  +1.05   +1.19   1599   2487
+  p2             3%     0%   0.25   0.03   0.28  -1.70  -1.12   -1.61   1387    366
+  p3             9%     0%   0.94   0.03   0.98  -0.12  +0.05   -0.03   1496   1464
+
+== 40v40, top healer (6 healers a side)  (duration 30 min, weight 1.00)
+  player       dmg%  heal%      D      H    out     kb  death   score   1 BG 10 BGs
+  heal1          0%    10%   0.19   4.19   4.38  +0.00  +0.99   +1.35   1605   2552
+  heal2          0%     6%   0.19   2.29   2.48  +0.00  -0.01   +0.78   1575   2246
+  dps1           3%     0%   1.14   0.04   1.18  +0.00  -0.01   +0.14   1515   1654
+
+== 10v10 that lasted 4 minutes (same top healer)  (duration 4 min, weight 0.67)
+  player       dmg%  heal%      D      H    out     kb  death   score   1 BG 10 BGs
+  heal1          2%    32%   0.20   3.20   3.40  +0.00  +1.94   +1.35   1570   2202
+
+== Win rate rating (wins / games)
+    3 games:  25% 1465 |  40% 1465 |  50% 1535 |  60% 1535 |  66% 1535 |  75% 1535 | 100% 1604
+   10 games:  25% 1362 |  40% 1431 |  50% 1500 |  60% 1569 |  66% 1638 |  75% 1706 | 100% 1838
+   30 games:  25% 1037 |  40% 1294 |  50% 1500 |  60% 1706 |  66% 1838 |  75% 2022 | 100% 2362
+  100 games:  25%  370 |  40%  867 |  50% 1500 |  60% 2133 |  66% 2399 |  75% 2630 | 100% 2787
+  300 games:  25%  370 |  40%  867 |  50% 1500 |  60% 2133 |  66% 2399 |  75% 2630 | 100% 2787
+
+== Recency: 10 bad matches (score -0.5) then good ones (+1.0)
+  after  0 good: performance  988
+  after  2 good: performance 1432
+  after  4 good: performance 1810
+  after  6 good: performance 2083
+  after  8 good: performance 2266
+  after 10 good: performance 2387
+
+== Final = (win rate + performance) / 2
+  win rate 1500 + performance 1500 -> 1500
+  win rate 2400 + performance 2300 -> 2350
+  win rate 2400 + performance 1200 -> 1800
+  win rate 1300 + performance 2300 -> 1800
+  win rate 1700 + performance 1900 -> 1800
+
+== Arathi Basin: 3 assaults vs 3 defends (same damage for everyone)
+  p1   assault 3                    objective value  3.0  obj term +1.26           score +0.15
+  p2   defend 3                     objective value  4.5  obj term +1.72  DEFENDER score +0.25
+  p3   defend 2, assault 1          objective value  4.0  obj term +1.58  DEFENDER score +0.24
+  p10  (none)                       objective value  0.0  obj term -0.74           score -0.05
+
+== Warsong Gulch: 2 captures vs 3 returns
+  p1   cap 2                        objective value  4.0  obj term +1.82           score +0.21
+  p2   ret 3                        objective value  2.4  obj term +1.26  DEFENDER score +0.20
+  p10  (none)                       objective value  0.0  obj term -0.51           score -0.02
+
+== Darkspear Islands: 3 flag captures vs 3 assaults vs 3 defends
+  p1   cap 3                        objective value  0.9  obj term +0.32           score +0.06
+  p2   assault 3                    objective value  3.0  obj term +1.40           score +0.17
+  p3   defend 3                     objective value  4.5  obj term +1.86  DEFENDER score +0.26
+  p10  (none)                       objective value  0.0  obj term -0.60           score -0.03
+
+== Alterac Valley: 4 tower/graveyard captures vs 3 defends
+  p1   assault 4                    objective value  1.6  obj term +0.95           score +0.12
+  p2   defend 3                     objective value  4.5  obj term +2.00  DEFENDER score +0.28
+  p10  (none)                       objective value  0.0  obj term -0.43           score -0.01
+
+== Match weight by total duration (first minute ignored)
+  2 min 0.56 | 3 min 0.61 | 4 min 0.67 | 6 min 0.78 | 8 min 0.89 | 10 min 1.00 | 20 min 1.00
+
+== Win rate vs performance tags (shown after 3+ rated matches)
+  win rate 1100, performance 1900 -> underdog
+  win rate 1300, performance 1650 -> (no tag)
+  win rate 2200, performance 1300 -> carried
+  win rate 2400, performance 2300 -> (no tag)

@@ -3,7 +3,8 @@
 --   db.matches[id]    = match record { id, t, map, name, dur, winner, src, players = {...} }
 --   db.summaries[key] = { n, w, t1, last } dummy entry standing in for folded (erased) matches
 --   db.folded[id]     = t            ids of folded matches, so a friend can't send them again
---   db.players[key]   = { team, perf, final, wins, games, pn }  derived; rebuilt by St.Recalc
+--   db.peers[sender]  = { strikes, last, day, count }  trust bookkeeping for shared data
+--   db.players[key]   = { team, perf, final, wins, games, pn, defs, verified, tag }  derived; rebuilt by St.Recalc
 -- Learned data is never deleted: old matches are folded into summaries that keep what the rating uses.
 local _, ns = ...
 local R = ns.Rating
@@ -33,22 +34,125 @@ function St.MatchCount()
     return n
 end
 
---- Validates and stores a match. Returns true if it was new.
-function St.AddMatch(m, src)
+
+-- ------------------------------------------------------------------ trust
+-- Local sources ("self" = our own scoreboard, "psh" = PvP Stats & History import) are the truth.
+-- Shared matches must be plausible, come from someone who played in them, and not contradict what we saw.
+-- Two different versions of one battleground (same map + players, ends within CONFLICT_WINDOW) are a conflict:
+-- our own version wins; between friends' versions the one confirmed by more senders wins, a tie counts for nobody.
+St.CONFLICT_WINDOW = 300 -- seconds; repeated games with the same players are always further apart
+St.MAX_STRIKES = 3
+St.DAILY_LIMIT = 50
+
+local function isLocal(src) return src == "self" or src == "psh" end
+
+local function peer(sender)
+    local d = db()
+    local p = d.peers[sender]
+    if not p then p = { strikes = 0, day = 0, count = 0 }; d.peers[sender] = p end
+    return p
+end
+
+function St.Strike(sender, reason)
+    if not sender then return end
+    local p = peer(sender)
+    p.strikes, p.last = p.strikes + 1, reason
+end
+
+function St.Blocked(sender)
+    local p = sender and db().peers[sender]
+    return p ~= nil and p.strikes >= St.MAX_STRIKES
+end
+
+local function nameOf(s) return (s or ""):match("^([^%-]+)") end
+
+local function senderPlayed(m, sender)
+    local n = nameOf(sender)
+    for _, p in ipairs(m.players) do if nameOf(p.key) == n then return true end end
+    return false
+end
+
+local function sameGame(a, b)
+    return a.gk == b.gk and math.abs((a.t or 0) - (b.t or 0)) <= St.CONFLICT_WINDOW
+end
+
+local function support(m)
+    if isLocal(m.src) then return math.huge end
+    local n = 0
+    for s in pairs(m.seen or {}) do if not St.Blocked(s) then n = n + 1 end end
+    return n
+end
+
+-- picks the version of one game that counts
+local function resolve(m)
+    local group = {}
+    for _, o in pairs(db().matches) do if sameGame(o, m) then group[#group + 1] = o end end
+    local best, bestN, tie = nil, -1, false
+    for _, o in ipairs(group) do
+        local n = support(o)
+        if n > bestN then best, bestN, tie = o, n, false elseif n == bestN then tie = true end
+    end
+    for _, o in ipairs(group) do o.disputed = (#group > 1 and (tie or o ~= best)) or nil end
+end
+
+local function shapeOk(m)
     if type(m) ~= "table" or type(m.players) ~= "table" or #m.players < 2 or #m.players > 80 then return false end
     for _, p in ipairs(m.players) do
-        if type(p.key) ~= "string" or (p.team ~= 0 and p.team ~= 1) then return false end
+        if type(p) ~= "table" or type(p.key) ~= "string" or #p.key > 64 or (p.team ~= 0 and p.team ~= 1) then return false end
         for _, f in ipairs({ "dmg", "heal", "kb", "deaths", "obj" }) do
             local v = p[f]
             if v ~= nil and (type(v) ~= "number" or v < 0 or v > 1e9) then return false end
         end
+        if p.o ~= nil and type(p.o) ~= "table" then return false end
     end
-    if m.winner ~= nil and m.winner ~= 0 and m.winner ~= 1 then return false end
-    m.id = R.MatchId(m)
+    return m.winner == nil or m.winner == 0 or m.winner == 1
+end
+
+--- Stores a match. src = "self", "psh", or the sender's name for shared matches.
+-- Returns true if it was new; false and a reason otherwise.
+function St.AddMatch(m, src)
+    if not shapeOk(m) then
+        if not isLocal(src) then St.Strike(src, "malformed") end
+        return false, "malformed"
+    end
     local d = db()
-    if d.matches[m.id] or d.folded[m.id] then return false end
-    m.src = src or m.src
+    if not isLocal(src) then
+        if St.Blocked(src) then return false, "blocked" end
+        local ok, why = R.Plausible(m)
+        if not ok then St.Strike(src, why); return false, why end
+        if not senderPlayed(m, src) then St.Strike(src, "not in the match"); return false, "not in the match" end
+        local p, today = peer(src), math.floor((m.t or 0) / 86400)
+        if p.day ~= today then p.day, p.count = today, 0 end
+        if p.count >= St.DAILY_LIMIT then return false, "daily limit" end
+        p.count = p.count + 1
+    end
+    m.id, m.gk, m.src = R.MatchId(m), R.GroupKey(m), src
+    if d.folded[m.id] then return false, "folded" end
+    local same = d.matches[m.id]
+    if same then
+        if not isLocal(src) then
+            same.seen = same.seen or {}
+            same.seen[src] = true
+            resolve(same)
+        end
+        return false, "duplicate"
+    end
+    for id, o in pairs(d.matches) do
+        if sameGame(o, m) then
+            if isLocal(o.src) and not isLocal(src) then
+                St.Strike(src, "contradicts our own record")
+                return false, "conflict"
+            elseif isLocal(src) and not isLocal(o.src) then
+                for s in pairs(o.seen or {}) do St.Strike(s, "contradicted by our own record") end
+                table.insert(d.disputes, { t = o.t, id = id, src = o.src, why = "replaced by own record" })
+                while #d.disputes > 50 do table.remove(d.disputes, 1) end
+                d.matches[id] = nil
+            end
+        end
+    end
+    if not isLocal(src) then m.seen = { [src] = true } end
     d.matches[m.id] = m
+    resolve(m)
     St.Compact()
     return true
 end
@@ -64,7 +168,7 @@ function St.Compact(limit)
     local folded = 0
     for i = 1, #list - limit do
         local m = list[i]
-        R.Fold(d.summaries, m)
+        if not m.disputed and (isLocal(m.src) or support(m) > 0) then R.Fold(d.summaries, m) end
         d.folded[m.id] = m.t or 0
         d.matches[m.id] = nil
         folded = folded + 1
@@ -75,7 +179,10 @@ end
 function St.Recalc()
     local d = db()
     local list = {}
-    for _, m in pairs(d.matches) do list[#list + 1] = m end
+    for _, m in pairs(d.matches) do
+        -- shared matches only count while at least one unblocked sender vouches for them
+        if isLocal(m.src) or support(m) > 0 then list[#list + 1] = m end
+    end
     d.players = R.Recalc(d.stats, d.summaries, list)
     ns:Fire("ID_UPDATED")
 end
@@ -117,6 +224,9 @@ ns:On("ID_LOADED", function()
     d.matches = d.matches or {}
     d.summaries = d.summaries or {}
     d.folded = d.folded or {}
+    d.peers = d.peers or {}       -- [sender] = { strikes, last, day, count }
+    d.disputes = d.disputes or {} -- shared versions replaced by our own record (audit, last 50)
+    for _, m in pairs(d.matches) do m.gk = m.gk or R.GroupKey(m) end
     d.players = d.players or {}
     if d.share == nil then d.share = true end
     importDevSeed(d)

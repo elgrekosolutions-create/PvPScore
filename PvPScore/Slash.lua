@@ -10,6 +10,8 @@ local function say(fmt, ...) print("|cffffd100PvPScore|r " .. string.format(fmt,
 
 local function show(key, r)
     say("%s: %s  %s", key, ns.Display.ScoreText(r), ns.Display.SplitText(r))
+    local tag = ns.Display.TagText(r)
+    if tag then say("  %s", tag) end
 end
 
 SLASH_PVPSCORE1, SLASH_PVPSCORE2 = "/pvpscore", "/pvps"

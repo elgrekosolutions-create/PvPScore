@@ -115,3 +115,43 @@ print("\n== Final = (win rate + performance) / 2")
 for _, c in ipairs({ { 1500, 1500 }, { 2400, 2300 }, { 2400, 1200 }, { 1300, 2300 }, { 1700, 1900 } }) do
     print(string.format("  win rate %d + performance %d -> %d", c[1], c[2], R.Final(c[1], c[2])))
 end
+
+-- ---------------------------------------------------------------- objectives and defenders
+local function objScenario(title, map, lines)
+    local a, b = team(0, 10, 30000, 1000, "p"), team(1, 10, 30000, 1000, "e")
+    for _, p in ipairs(a) do p.o = {} end
+    for _, p in ipairs(b) do p.o = {} end
+    b[1].o = { assault = 2 } -- some activity on the other side so averages aren't zero
+    for key, o in pairs(lines) do set(a, key, { o = o }) end
+    local m = { map = map, dur = 900, players = join(a, b) }
+    local sc = R.MatchScores(m)
+    print("\n== " .. title)
+    local keys = {}
+    for k in pairs(lines) do keys[#keys + 1] = k end
+    table.sort(keys)
+    table.insert(keys, "p10")
+    for _, k in ipairs(keys) do
+        local o = lines[k] or {}
+        local parts = {}
+        for c, v in pairs(o) do parts[#parts + 1] = c .. " " .. v end
+        print(string.format("  %-4s %-28s objective value %4.1f  obj term %+5.2f  %-8s score %+5.2f", k,
+            #parts > 0 and table.concat(parts, ", ") or "(none)", R.ObjValue({ o = o }, map), sc[k].obj or 0,
+            sc[k].def and "DEFENDER" or "", sc[k].s))
+    end
+end
+objScenario("Arathi Basin: 3 assaults vs 3 defends (same damage for everyone)", 529,
+    { p1 = { assault = 3 }, p2 = { defend = 3 }, p3 = { assault = 1, defend = 2 } })
+objScenario("Warsong Gulch: 2 captures vs 3 returns", 489, { p1 = { cap = 2 }, p2 = { ret = 3 } })
+objScenario("Darkspear Islands: 3 flag captures vs 3 assaults vs 3 defends", 2997,
+    { p1 = { cap = 3 }, p2 = { assault = 3 }, p3 = { defend = 3 } })
+objScenario("Alterac Valley: 4 tower/graveyard captures vs 3 defends", 30, { p1 = { assault = 4 }, p2 = { defend = 3 } })
+
+print("\n== Match weight by total duration (first minute ignored)")
+local row = {}
+for _, mins in ipairs({ 2, 3, 4, 6, 8, 10, 20 }) do row[#row + 1] = string.format("%d min %.2f", mins, R.MatchWeight(mins * 60)) end
+print("  " .. table.concat(row, " | "))
+
+print("\n== Win rate vs performance tags (shown after 3+ rated matches)")
+for _, c in ipairs({ { 1100, 1900 }, { 1300, 1650 }, { 2200, 1300 }, { 2400, 2300 } }) do
+    print(string.format("  win rate %d, performance %d -> %s", c[1], c[2], R.Tag(c[1], c[2]) or "(no tag)"))
+end

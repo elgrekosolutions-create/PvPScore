@@ -19,15 +19,19 @@ for _, c in pairs(db.characters or {}) do
     for _, season in pairs(c.seasons or {}) do
         for _, m in ipairs(season.matches or {}) do
             if m.players and #m.players > 1 and (m.secret or 0) == 0 then
-                local players, seen = {}, {}
+                local players, seen, cats = {}, {}, {}
+                for _, col in ipairs(m.columns or {}) do cats[col.id] = R.ObjCategory(col.name) end
                 for _, p in ipairs(m.players) do
                     local k = key(p.name, p.surname)
                     if k and not seen[k] and (p.faction == 0 or p.faction == 1) then
                         seen[k] = true
-                        local obj = 0
-                        for _, v in pairs(p.stats or {}) do obj = obj + (tonumber(v) or 0) end
+                        local o = {}
+                        for id, v in pairs(p.stats or {}) do
+                            v = tonumber(v) or 0
+                            if v > 0 then local c = cats[id] or "other"; o[c] = (o[c] or 0) + v end
+                        end
                         players[#players + 1] = { key = k, team = p.faction, dmg = p.dmg or 0, heal = p.heal or 0,
-                            kb = p.kb or 0, deaths = p.deaths or 0, obj = obj, class = p.classFile }
+                            kb = p.kb or 0, deaths = p.deaths or 0, o = o, class = p.classFile }
                     end
                 end
                 local rec = { t = m.t, map = m.map, name = m.name, dur = m.dur, winner = m.winner, players = players, src = "psh" }
@@ -93,7 +97,7 @@ for k in pairs(stats) do
         if x then
             print(string.format("  %-18s %s  D %.2f  H %.2f  out %.2f  kb %+.2f  deaths %+.2f  obj %s  score %+.2f  w %.2f",
                 (m.name or "?"):sub(1, 18), m.winner == nil and "?" or "", x.D, x.H, x.out, x.kb, x.deaths,
-                x.obj and string.format("%+.2f", x.obj) or "  -  ", x.s, w))
+                x.obj and string.format("%+.2f", x.obj) or "  -  ", x.s, w) .. (x.def and "  DEFENDER" or ""))
         end
     end
 end
@@ -108,8 +112,11 @@ if out then
         f:write(string.format("  { t = %d, map = %s, name = %q, dur = %d, winner = %s, src = \"psh\", players = {\n", m.t,
             tostring(m.map), m.name or "", m.dur or 0, tostring(m.winner)))
         for _, p in ipairs(m.players) do
-            f:write(string.format("    { key = %q, team = %d, dmg = %d, heal = %d, kb = %d, deaths = %d, obj = %d, class = %q },\n",
-                p.key, p.team, p.dmg, p.heal, p.kb, p.deaths, p.obj, p.class or ""))
+            local o = {}
+            for c, v in pairs(p.o) do o[#o + 1] = string.format("%s = %d", c, v) end
+            table.sort(o)
+            f:write(string.format("    { key = %q, team = %d, dmg = %d, heal = %d, kb = %d, deaths = %d, o = { %s }, class = %q },\n",
+                p.key, p.team, p.dmg, p.heal, p.kb, p.deaths, table.concat(o, ", "), p.class or ""))
         end
         f:write("  } },\n")
     end

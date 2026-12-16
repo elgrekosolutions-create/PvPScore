@@ -80,7 +80,8 @@ local function isMe(sender)
 end
 
 function Comm.OnMessage(prefix, text, _dist, sender)
-    if prefix ~= Comm.PREFIX or not enabled() or type(sender) ~= "string" or isMe(sender) then return end
+    if prefix ~= Comm.PREFIX or not enabled() or type(sender) ~= "string" or isMe(sender)
+        or ns.Store.Blocked(sender) then return end
     local msg = Comm.Decode(text)
     if not msg or msg.v ~= Comm.PROTOCOL or type(msg.op) ~= "string" then return end
     local d = PvPScoreDB

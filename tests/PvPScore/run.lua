@@ -182,11 +182,12 @@ do
     local want = M.comm.sent[1] and ns.Comm.Decode(M.comm.sent[1].text)
     check(want and want.op == "want" and #want.ids == 1 and want.ids[1] == "other:1", "share: asks only for missing ids")
     local new = { t = time() - 100, map = 1, dur = 900, winner = 0, players = join(team(0, 5, 900, 0, "n"), team(1, 5, 500, 0, "o")) }
+    new.players[2].key = "Friend-B" -- the sender played in it
     M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", m = new }), "WHISPER", "Friend-B")
     M.advance(3)
     check(ns.Store.MatchCount() == 2 and ns.Store.Get("n1") and ns.Store.Get("n1").team > 1500, "share: received match counted")
     M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", m = new }), "WHISPER", "Friend-C")
-    check(ns.Store.MatchCount() == 2, "share: same match from a second friend ignored")
+    check(ns.Store.MatchCount() == 2, "share: same match from a second friend counted once")
     local bad = { t = time(), players = { { key = "z", team = 5 }, { key = "y", team = 0 } } }
     M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", m = bad }), "WHISPER", "Friend-D")
     M.deliver(ns.Comm.PREFIX, "garbage", "WHISPER", "Friend-D")
@@ -202,5 +203,65 @@ do
     check(ns.Store.MatchCount() == 0, "compact: folded match can't be re-added")
 end
 
+
+-- ---------------------------------------------------------------- objectives, duration, tags, trust
+do
+    local R = dofile("PvPScore/Rating.lua")
+    check(R.ObjCategory("Bases Defended") == "defend" and R.ObjCategory("Flag Returns") == "ret"
+        and R.ObjCategory("Flag Captures") == "cap" and R.ObjCategory("Towers Assaulted") == "assault",
+        "objectives: columns classified by name")
+    check(R.ObjValue({ o = { defend = 1 } }, 529) > R.ObjValue({ o = { assault = 1 } }, 529), "AB: defend > assault")
+    check(R.ObjValue({ o = { cap = 1 } }, 489) > R.ObjValue({ o = { ret = 1 } }, 489), "WSG: capture > return")
+    check(R.ObjValue({ o = { cap = 1 } }, 2997) < R.ObjValue({ o = { assault = 1 } }, 2997), "Darkspear: flag caps little")
+    check(R.ObjValue({ o = { defend = 1 } }, 30) > 3 * R.ObjValue({ o = { assault = 1 } }, 30), "AV: defence >> capture")
+    check(R.IsDefender({ o = { defend = 2, assault = 1 } }, 529) and not R.IsDefender({ o = { assault = 3 } }, 529),
+        "defender: mostly defending")
+    check(R.IsDefender({ o = { ret = 2 } }, 489) and not R.IsDefender({ o = { ret = 2 } }, 529), "defender: WSG returners")
+
+    check(R.MatchWeight(60) == 0.5 and R.MatchWeight(600) == 1 and R.MatchWeight(240) > 0.6, "duration: first minute skipped, quick match still counts")
+    check(R.Tag(1100, 1900) == "underdog" and R.Tag(2200, 1300) == "carried" and R.Tag(2400, 2300) == nil, "tags")
+
+    local good = { dur = 900, players = join(team(0, 5, 1000, 0, "a"), team(1, 5, 1000, 0, "b")) }
+    check(R.Plausible(good), "plausible: normal match")
+    local bad = { dur = 900, players = join(team(0, 5, 1000, 0, "a"), team(1, 5, 1000, 0, "b")) }
+    bad.players[1].kb = 200
+    check(not R.Plausible(bad), "plausible: killing blows beyond enemy deaths rejected")
+    local heal = { dur = 900, players = join(team(0, 5, 1000, 0, "a"), team(1, 5, 1000, 0, "b")) }
+    heal.players[1].heal = 5e6
+    check(not R.Plausible(heal), "plausible: impossible healing rejected")
+end
+
+do -- trust in the mock client
+    local M, ns = setup()
+    local St = ns.Store
+    local function game(t, kbBoost)
+        local m = { t = t, map = 529, dur = 900, winner = 0, players = join(team(0, 5, 1000, 0, "Ann-"), team(1, 5, 1000, 0, "Bob-")) }
+        m.players[1].dmg = 1000 + (kbBoost or 0)
+        return m
+    end
+    check(not St.AddMatch(game(5000), "Stranger"), "trust: sender must have played in the match")
+    check(PvPScoreDB.peers.Stranger.strikes == 1, "trust: strike recorded")
+
+    -- own record beats a friend's different version of the same game
+    St.AddMatch(game(10000), "self")
+    local ok, why = St.AddMatch(game(10030, 500), "Ann-1")
+    check(not ok and why == "conflict" and PvPScoreDB.peers["Ann-1"].strikes == 1, "trust: own record wins, sender struck")
+
+    -- two friends disagree: tie = nobody counts; a third confirms one = it counts
+    St.AddMatch(game(20000, 100), "Ann-2")
+    St.AddMatch(game(20020, 900), "Bob-3")
+    local a, b
+    for _, m in pairs(PvPScoreDB.matches) do
+        if m.t == 20000 then a = m elseif m.t == 20020 then b = m end
+    end
+    check(a and b and a.disputed and b.disputed, "trust: conflicting friends -> both disputed")
+    St.AddMatch(game(20010, 100), "Ann-4")
+    check(not a.disputed and b.disputed, "trust: majority version wins")
+
+    -- three strikes = blocked, their matches stop counting
+    St.Strike("Bob-5"); St.Strike("Bob-5"); St.Strike("Bob-5")
+    check(St.Blocked("Bob-5") and not St.AddMatch(game(40000), "Bob-5"), "trust: blocked after 3 strikes")
+    check(#M.errors == 0, "trust: no errors")
+end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

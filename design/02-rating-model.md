@@ -1,0 +1,90 @@
+# Rating model (PvPScore/Rating.lua, pure Lua)
+
+```
+final = (win rate + performance) / 2          both 1500 at neutral
+```
+
+## Win rate
+```
+w     = wins / games          (Statistics + shared BGs that ended after the Statistics were read)
+w'    = 0.5 + (w − 0.5) · min(1, games / 100)
+rate  = 1500 + 1300 · tanh((w' − 0.5) / 0.188)
+```
+| games | 25% | 40% | 50% | 60% | 66% | 75% | 100% |
+|---|---|---|---|---|---|---|---|
+| 3 | 1465 | 1465 | 1535 | 1535 | 1535 | 1535 | 1604 |
+| 10 | 1362 | 1431 | 1500 | 1569 | 1638 | 1706 | 1838 |
+| 30 | 1037 | 1294 | 1500 | 1706 | 1838 | 2022 | 2362 |
+| 100+ | 370 | 867 | 1500 | 2133 | **2399** | 2630 | 2787 |
+
+If the win rate comes from the game's Statistics, the tooltip marks it with a blue `*` (verified).
+
+## Match score
+For each player, against their own BG:
+```
+D   = damage / own team damage × own team size            1.0 = fair share of the team's damage
+H   = healing / ENEMY team damage × own team size         1.0 = healed back a fair share of what the enemy dealt
+out = D + H                                               hybrids get both; no healer anywhere = H is 0 for all
+obj = Σ count × weight(category, BG)                      see the table below
+
+score = ( 0.60 · log2(out)
+        + 0.15 · log2((kb + 1) / (mean kb + 1))
+        + 0.15 · log2((mean deaths + 1) / (deaths + 1))
+        + 0.10 · log2((obj + 1) / (mean obj + 1))   [only if the BG has objectives] ) / Σweights
+        + 0.05 if defender
+each log2 term is clipped to ±2
+```
+BG size is accounted for by "× team size": healing 10% of the enemy's damage in a 40v40 is 4× a fair share; in a 10v10 it's 1×.
+
+### Objective weights
+| Category | Default | AB (529) | WSG (489) | Darkspear (2997) | AV (30) |
+|---|---|---|---|---|---|
+| assault | 1.0 | 1.0 | 1.0 | 1.0 | **0.4** |
+| defend | 1.3 | **1.5** | 1.0 | **1.5** | **1.5** |
+| capture | 1.0 | 1.0 | **2.0** | **0.3** | **0.4** |
+| return | 0.7 | 0.7 | 0.8 | 0.7 | 0.7 |
+| other | 0.5 | 0.5 | 0.5 | 0.5 | 0.3 |
+
+### Defenders
+Other players' positions can't be read, so the scoreboard is the evidence: a defender has at least 1 defend-type objective
+(defends; in WSG also returns) and at least as many defends as assaults + captures. +0.05 to the match score, and the
+tooltip shows **Defender** when 2+ of the last 10 matches were defending.
+
+### Duration
+```
+weight = clamp(0.5 + 0.5 · (duration − 60 s) / 540 s, 0.5, 1)
+```
+2 min 0.56 · 4 min 0.67 · 6 min 0.78 · 8 min 0.89 · 10 min+ 1.00. Scoreboard totals can't be split by time, so "removing
+the first minute" means the first minute adds no weight.
+
+## Performance
+```
+newest 10 matches, weight_i = 0.9^age · matchWeight
+avg  = Σ weight · score / Σ weight
+conf = min(1, Σ matchWeight / 10)                 few or short matches = small moves
+perf = 1500 + 1300 · tanh(avg / 1.2) · conf
+```
+
+## Tags (after 3+ rated matches)
+- **Underdog**: performance ≥ win rate + 400 and win rate < 1500 (plays well, losing record).
+- **Carried**: win rate ≥ performance + 400 and performance < 1500.
+
+## Colours
+900 grey · 1200 white · **1500 yellow** · 1750 green · 2000 blue · 2200 purple · **2400 orange** · 2600 red, blended in between.
+Split labels: "Win rate" light blue, "Performance" light green; the numbers use the ladder.
+
+## Sample outputs
+Full output in [scenarios-output.txt](scenarios-output.txt). Highlights (10v10, 15 minutes unless noted):
+
+| Scenario | dmg % own team | heal % enemy dmg | score | after 1 BG | after 10 BGs |
+|---|---|---|---|---|---|
+| Top healer, both sides have healers | 2% | 32% | +1.21 | 1599 | 2493 |
+| Second healer | 2% | 18% | +0.60 | 1560 | 2105 |
+| Average damage dealer | 12% | 1% | +0.20 | 1522 | 1716 |
+| Healer, enemy has no healer | 2% | 25% | +0.85 | 1580 | 2295 |
+| Hybrid 40k dmg + 35k heal | 14% | 14% | +1.04 | 1591 | 2412 |
+| Damage carry, 9 KB, 1 death | 22% | 0% | +1.19 | 1599 | 2487 |
+| Weak player, 0 KB, 8 deaths | 3% | 0% | −1.61 | 1387 | 366 |
+| Top healer in a 40v40 | 0% | 10% | +1.35 | 1605 | 2552 |
+
+Backtest on the user's 27 PSH matches: Athrana 2249 (win rate 2079 from 26/34, performance 2420, 3 defender matches).
