@@ -51,3 +51,4 @@ Shown in the tooltip (and the character and inspect windows), coloured like Gear
 | 30 | Conflicting versions of one BG: foreign loses first, then impossible, then the one that inflates more; ties keep the one we had. Small damage/healing differences (DoT/HoT ticks after the end, ≤ 3% or 3,000) are the same match, not a conflict. |
 | 31 | All flat numbers in the checks scale with the match (median player output, damage per KB), so they work in every level bracket. |
 | 32 | Cross-team consistency (KB vs deaths, healing vs damage) never refuses a match, since long AVs rotate players; it only decides which version drops in a conflict. Hard limits still refuse. |
+| 33 | Win rate keeps the linear pull toward 50% up to 100 games (considered a square-root version; kept the current one: a short record like 2/10 staying near average is acceptable). |
