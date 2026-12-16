@@ -22,7 +22,8 @@ local function tanh(x) local e = math.exp(2 * x); return (e - 1) / (e + 1) end
 
 R.cfg = {
     -- win rate: 1500 + span * tanh((w - 0.5) / soft), w pulled toward 50% until fullGames are known
-    teamSpan = 1300, teamSoft = 0.188, teamFullGames = 100,
+    -- flat near 50% (power > 1), steep further out; 50% = 1500 and 66% over 100 games = 2400
+    teamSpan = 1300, teamSoft = 0.1756, teamPower = 1.715, teamFullGames = 100,
     -- performance: 1500 + span * tanh(avg / soft) * min(1, matches / fullMatches)
     perfSpan = 1300, perfSoft = 1.2, perfFullMatches = 10, window = 10, decay = 0.9,
     -- match score weights (each term is a log2 ratio clipped to +-2)
@@ -122,8 +123,9 @@ function R.TeamRating(wins, games)
     if games <= 0 then return R.BASE end
     local w = clamp((wins or 0) / games, 0, 1)
     local conf = math.min(1, games / c.teamFullGames)
-    local we = 0.5 + (w - 0.5) * conf
-    return R.BASE + c.teamSpan * tanh((we - 0.5) / c.teamSoft)
+    local x = (w - 0.5) * conf
+    local sign = x < 0 and -1 or 1
+    return R.BASE + sign * c.teamSpan * tanh((math.abs(x) / c.teamSoft) ^ c.teamPower)
 end
 
 -- ------------------------------------------------------------------ one match

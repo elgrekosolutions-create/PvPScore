@@ -37,11 +37,11 @@ D, KB, H = shares x team size (1.00 = fair share), out = 0.4 D + 0.6 KB + H, sco
   heal1          2%    32%   0.20   1.00   3.20   3.76  +0.50   +1.50   1574   2235
 
 == Win rate rating (wins / games)
-    3 games:  25% 1465 |  40% 1465 |  50% 1535 |  60% 1535 |  66% 1535 |  75% 1535 | 100% 1604
-   10 games:  25% 1362 |  40% 1431 |  50% 1500 |  60% 1569 |  66% 1638 |  75% 1706 | 100% 1838
-   30 games:  25% 1037 |  40% 1294 |  50% 1500 |  60% 1706 |  66% 1838 |  75% 2022 | 100% 2362
-  100 games:  25%  370 |  40%  867 |  50% 1500 |  60% 2133 |  66% 2399 |  75% 2630 | 100% 2787
-  300 games:  25%  370 |  40%  867 |  50% 1500 |  60% 2133 |  66% 2399 |  75% 2630 | 100% 2787
+    3 games:  25% 1497 |  40% 1497 |  50% 1503 |  60% 1503 |  66% 1503 |  75% 1503 | 100% 1519
+   10 games:  25% 1469 |  40% 1490 |  50% 1500 |  60% 1510 |  66% 1531 |  75% 1563 | 100% 1650
+   30 games:  25% 1235 |  40% 1437 |  50% 1500 |  60% 1563 |  66% 1650 |  75% 1830 | 100% 2336
+  100 games:  25%  265 |  40% 1028 |  50% 1500 |  60% 1972 |  66% 2400 |  75% 2735 | 100% 2800
+  300 games:  25%  265 |  40% 1028 |  50% 1500 |  60% 1972 |  66% 2400 |  75% 2735 | 100% 2800
 
 == Recency: 10 bad matches (score -0.5) then good ones (+1.0)
   after  0 good: performance  988
@@ -114,7 +114,7 @@ D, KB, H = shares x team size (1.00 = fair share), out = 0.4 D + 0.6 KB + H, sco
   after  1 average matches: best possible match +150, worst -150 (performance)
   after  5 average matches: best possible match +203, worst -203 (performance)
   after 10 average matches: best possible match +246, worst -246 (performance)
-  win rate: one more win at 10 games +35, at 100 games +34
+  win rate: one more win at 10 games +3, at 100 games +3
 
 == Deaths matter little: AFK (p1), safe at the back (p2), aggressive with 9 deaths (p3)  (duration 15 min, weight 1.00)
   player       dmg%  heal%      D     KB      H    out  death   score   1 BG 10 BGs

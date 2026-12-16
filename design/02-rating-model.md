@@ -18,15 +18,16 @@ Per-BG wins/games come from Statistics (also read from other players) and from s
 is the plain wins / games**; the weights only change the rating and its colour.
 ```
 w     = Σ weight·wins / Σ weight·games   (Statistics + shared BGs that ended after the Statistics were read)
-w'    = 0.5 + (w − 0.5) · min(1, Σ weight·games / 100)
-rate  = 1500 + 1300 · tanh((w' − 0.5) / 0.188)
+x     = (w − 0.5) · min(1, Σ weight·games / 100)
+rate  = 1500 ± 1300 · tanh((|x| / 0.1756) ^ 1.715)      flat near 50%, steep further out
 ```
-| games | 25% | 40% | 50% | 60% | 66% | 75% | 100% |
-|---|---|---|---|---|---|---|---|
-| 3 | 1465 | 1465 | 1535 | 1535 | 1535 | 1535 | 1604 |
-| 10 | 1362 | 1431 | 1500 | 1569 | 1638 | 1706 | 1838 |
-| 30 | 1037 | 1294 | 1500 | 1706 | 1838 | 2022 | 2362 |
-| 100+ | 370 | 867 | 1500 | 2133 | **2399** | 2630 | 2787 |
+| games | 25% | 40% | 45% | 50% | 55% | 60% | 66% | 75% | 100% |
+|---|---|---|---|---|---|---|---|---|---|
+| 10 | 1469 | 1490 | | 1500 | | 1510 | 1531 | 1563 | 1650 |
+| 30 | 1235 | 1437 | | 1500 | | 1563 | 1650 | 1830 | 2336 |
+| 100+ | 265 | 1028 | 1350 | 1500 | 1650 | 1972 | **2400** | 2735 | 2800 |
+
+45–55% stays within ±150 of 1500 (was ±340); 66% over 100 games is still 2400.
 
 If the win rate comes from the game's Statistics, the tooltip marks it with a blue `*` (verified).
 
