@@ -811,5 +811,36 @@ do -- scanner still on after a reload: carries on minimized, first right-click s
     ns.db.scan.on = false
     check(#M.errors == 0, "scanner reload: no errors")
 end
+
+do -- scanner list: players not seen for a while drop off; a group member inside an instance drops off at once
+    local M, ns = setup()
+    local Sc = ns.Scanner
+    ns.Stats.Request = function() end
+    ns.db.scan.on = true
+    local saved = { IsInGroup, UnitIsVisible, UnitPosition }
+    local names = { nameplate1 = { "Bob", "Smith" }, party1 = { "Pal", "Mate" } }
+    UnitFullName = function(u) local n = names[u]; if n then return n[1], n[2] end return "Me", "Surname" end
+    IsInGroup = function() return true end
+    UnitIsVisible = function() return true end
+    local pos = { party1 = { 1, 2, 0, 0 } }
+    UnitPosition = function(u) local p = pos[u]; if p then return p[1], p[2], p[3], p[4] end end
+    BattleScoreDB.stats["Bob-Smith"] = { w = 80, g = 100, t = time(), bg = { wsg = { w = 80, g = 100 } } }
+    BattleScoreDB.stats["Pal-Mate"] = { w = 80, g = 100, t = time(), bg = { wsg = { w = 80, g = 100 } } }
+    ns.Store.Recalc()
+    M.unit("nameplate1", { name = "Bob", guid = "Player-1-0401", isPlayer = true })
+    M.unit("party1", { name = "Pal", guid = "Player-1-0402", isPlayer = true })
+    Sc.Step()
+    check(#Sc.Found() == 2, "scanner list: nearby player and group member listed")
+    pos.party1 = nil
+    Sc.Step()
+    check(#Sc.Found() == 1 and Sc.Found()[1].key == "Bob-Smith", "scanner list: group member in an instance drops off")
+    M.units.nameplate1 = nil
+    M.fire("NAME_PLATE_UNIT_REMOVED", "nameplate1")
+    M.advance(Sc.STALE + 1)
+    check(#Sc.Found() == 0, "scanner list: not seen for a while drops off")
+    ns.db.scan.on = false
+    IsInGroup, UnitIsVisible, UnitPosition = saved[1], saved[2], saved[3]
+    check(#M.errors == 0, "scanner list: no errors")
+end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

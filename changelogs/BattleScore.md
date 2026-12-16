@@ -1,6 +1,9 @@
 # BattleScore changelog
 
 ## Unreleased
+- Scanner: clicking a player to target them now works with the default key-down setting.
+- Scanner: players drop off the list when they haven't been nearby for 5 minutes (gone into a dungeon, battleground
+  or elsewhere); group members drop off as soon as they enter an instance.
 - Scanner: after a /reload or login it keeps scanning minimized; the first minimap right-click shows it
   (it used to scan with no window, and the first right-click stopped it).
 - Scanner: click a player to target them (right-click still opens the player menu).

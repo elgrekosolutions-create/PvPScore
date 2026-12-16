@@ -12,6 +12,7 @@ ns.Scanner = Scan
 Scan.INTERVAL = 1     -- seconds between scan steps (Stats has its own 1 s gap too)
 Scan.RETRY = 60       -- don't ask for the same player again within this (out of range, no answer)
 Scan.FRESH = 6 * 3600 -- Statistics younger than this are not read again (same as Stats)
+Scan.STALE = 300      -- off the list when not seen nearby for this long (gone into a dungeon / BG, or left)
 
 local plates = {}   -- nameplate tokens currently shown
 Scan.seen = {}      -- key -> { t = time(), class, unit } players seen nearby this session
@@ -49,7 +50,13 @@ function Scan.Step()
     if not ns.db.scan.on or InCombatLockdown() or Scan.InInstance() then return end
     local now, ask, askUnit = GetTime(), nil, nil
     for _, u in ipairs(units()) do
-        if UnitExists(u) and S.Bool(UnitIsPlayer(u)) and not S.Bool(UnitIsUnit(u, "player")) then
+        local group = not u:find("^nameplate")
+        if group and UnitExists(u) and UnitPosition and UnitPosition(u) == nil then
+            -- a group member whose position is hidden is inside an instance: off the list now
+            local key = ns.Util.FullName(u)
+            if key then Scan.seen[key] = nil end
+        elseif UnitExists(u) and S.Bool(UnitIsPlayer(u)) and not S.Bool(UnitIsUnit(u, "player"))
+            and (not group or not UnitIsVisible or S.Bool(UnitIsVisible(u))) then
             local key = ns.Util.FullName(u)
             if key then
                 local _, class = UnitClass(u)
@@ -67,15 +74,17 @@ function Scan.Step()
         ns.Stats.Request(askUnit, "scan")
     end
     Scan.CheckReopen() -- players we already knew (cached Statistics) count as finds too
+    -- open window: redraw now and then so players who left drop off and "seen" times move
+    if Scan.frame and Scan.frame:IsShown() and now - (Scan.drawn or 0) >= 15 then Scan:Refresh() end
     return ask
 end
 
 --- Players seen this session with a score >= the minimum, best first.
 function Scan.Found()
-    local min, out = ns.db.scan.min or 1800, {}
+    local min, out, now = ns.db.scan.min or 1800, {}, time()
     for key, s in pairs(Scan.seen) do
         local r = ns.Store.Get(key)
-        if ns.Display.HasData(r) and (r.final or 0) >= min then
+        if now - s.t <= Scan.STALE and ns.Display.HasData(r) and (r.final or 0) >= min then
             out[#out + 1] = { key = key, r = r, t = s.t, class = r.class or s.class }
         end
     end
@@ -334,9 +343,14 @@ function Scan:InitRow(row, data)
         -- the player menu. Targeting is protected, so only a secure button may do it.
         local sec = CreateFrame("Button", nil, row, "SecureActionButtonTemplate")
         sec:SetPoint("TOPLEFT"); sec:SetPoint("BOTTOMLEFT")
-        sec:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        -- both: secure buttons act on key down or up depending on the ActionButtonUseKeyDown setting
+        sec:RegisterForClicks("AnyUp", "AnyDown")
         sec:SetAttribute("type1", "macro")
-        sec:SetScript("PostClick", function(_, mouse) if mouse == "RightButton" then Scan.Menu(row, row.data.key) end end)
+        sec:SetScript("PostClick", function(b, mouse, down)
+            ns.Log("ui", "scanner click %s %s on %s (macro %s)", mouse, down and "down" or "up", row.data.key,
+                tostring(b:GetAttribute("macrotext1")))
+            if mouse == "RightButton" and not down then Scan.Menu(row, row.data.key) end
+        end)
         local sh = sec:CreateTexture(nil, "HIGHLIGHT")
         sh:SetAllPoints(); sh:SetColorTexture(1, 1, 1, 0.06)
         row.target = sec
@@ -360,6 +374,7 @@ end
 
 function Scan:Refresh()
     if not self.frame then return end
+    Scan.drawn = GetTime()
     local on = ns.db.scan.on
     self.check:SetChecked(on)
     local found = Scan.Found()
