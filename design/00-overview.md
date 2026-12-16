@@ -44,4 +44,4 @@ Shown in the tooltip (and the character and inspect windows), coloured like Gear
 | 23 | Damage dealers: killing blows count more than raw damage (output = 0.4 damage share + 0.6 KB share + healing share). |
 | 24 | Empty or one-sided boards (a team left) weigh by balance; under 3 players on a side = not rated. Match score clamped ±1.5. |
 | 25 | Shared messages have size and rate limits like WhatTheDamage (see 04). |
-| 26 | No performance data: a virtual entry 40% of the way from 1500 toward the win rate rating, weighing one match, so it fades as real matches arrive. |
+| 26 | No performance data: a virtual entry 40% of the way from 1500 toward the win rate rating; it fades out over the first 10 matches, and a match always moves performance toward what it shows. |

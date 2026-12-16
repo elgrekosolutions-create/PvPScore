@@ -84,11 +84,12 @@ the first minute" means the first minute adds no weight.
 newest 10 matches, weight_i = 0.9^age · matchWeight
 avg  = Σ weight · score / Σ weight
 conf = min(1, Σ matchWeight / 10)                 few or short matches = small moves
-real = 1500 + 1300 · tanh(avg / 1.2) · conf
-prior = 1500 + 0.4 · (win rate − 1500)            virtual entry: no data leans a little toward the win rate
-perf = (1 · prior + Σ matchWeight · real) / (1 + Σ matchWeight)   the virtual entry weighs one match and fades
+real  = 1500 + 1300 · tanh(avg / 1.2)
+prior = 1500 + 0.4 · (win rate − 1500)          virtual entry: no data leans a little toward the win rate
+perf  = prior + (real − prior) · conf            the virtual entry fades out over the first 10 match weights
 ```
-Example, win rate 2400: no matches 1860 (final 2130); 1 average match 1680; 3: 1590; 10: 1533. The tier letter only appears
+A match always moves performance toward what it shows, so a good match never drops anyone.
+Example, win rate 2400: no matches 1860 (final 2130); 1 average match 1824; 3: 1752; 10: 1500 (final 1950). The tier letter only appears
 once there is at least one real match.
 
 ## Tags (after 3+ rated matches)

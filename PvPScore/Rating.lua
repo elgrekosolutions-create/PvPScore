@@ -32,7 +32,6 @@ R.cfg = {
     minTeam = 3,       -- a side with fewer players than this: the match is not rated
     scoreCap = 1.5,    -- one match score is clamped to +-1.5
     priorPull = 0.4,   -- no performance data: start 40% of the way from 1500 toward the win rate rating
-    priorWeight = 1,   -- that virtual entry weighs as one full match
     defenderBonus = 0.05, -- small bonus added to the match score of a defender
     -- duration: the first minute is gates/running and doesn't count; a quick decisive match still counts
     skipSeconds = 60, fullDuration = 540, minWeight = 0.5,
@@ -185,7 +184,7 @@ end
 -- ------------------------------------------------------------------ performance
 --- entries: { {s, w, t, def}, ... } oldest first. Uses the newest `window`, newest weighs most.
 -- Returns rating, matches used, defender matches among them.
---- prior: the virtual entry (see R.PerfPrior); defaults to 1500. It weighs as one match, so it fades as real ones arrive.
+--- prior: the virtual entry (see R.PerfPrior), default 1500. It fades out over the first 10 match weights.
 function R.PerfRating(entries, prior)
     local c = R.cfg
     prior = prior or R.BASE
@@ -202,8 +201,10 @@ function R.PerfRating(entries, prior)
     local used = count - first + 1
     local avg = sw > 0 and ws / sw or 0
     local conf = math.min(1, mass / c.perfFullMatches) -- short matches add less confidence
-    local real = R.BASE + c.perfSpan * tanh(avg / c.perfSoft) * conf
-    return (c.priorWeight * prior + mass * real) / (c.priorWeight + mass), used, defs
+    -- the virtual entry fades linearly over the first perfFullMatches: few matches move little, and always
+    -- toward what they show (a good match can't drop a player whose estimate was lower)
+    local real = R.BASE + c.perfSpan * tanh(avg / c.perfSoft)
+    return prior + (real - prior) * conf, used, defs
 end
 
 --- Virtual performance entry for players without (enough) match data: a little toward their win rate rating.
