@@ -842,5 +842,14 @@ do -- scanner list: players not seen for a while drop off; a group member inside
     IsInGroup, UnitIsVisible, UnitPosition = saved[1], saved[2], saved[3]
     check(#M.errors == 0, "scanner list: no errors")
 end
+
+do -- scanner rows: per-battleground records from Statistics
+    local M, ns = setup()
+    BattleScoreDB.stats["Bob-Smith"] = { w = 21, g = 36, t = 1, bg = { wsg = { w = 17, g = 22 }, av = { w = 4, g = 13 }, di = { w = 0, g = 1 } } }
+    local line = ns.Scanner.BGLine("Bob-Smith"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    check(line == "WSG 17/22   DI 0/1   AV 4/13", "scanner bg line: WSG, AB, DI, AV order, only played ones")
+    check(ns.Scanner.BGLine("Nobody-Here") == nil, "scanner bg line: nothing without Statistics")
+    check(#M.errors == 0, "scanner bg line: no errors")
+end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

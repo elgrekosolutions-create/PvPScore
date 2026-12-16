@@ -301,7 +301,7 @@ function Scan:Build()
     local bar = CreateFrame("EventFrame", nil, f, "MinimalScrollBar")
     bar:SetPoint("TOPLEFT", box, "TOPRIGHT", 6, 0); bar:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", 6, 0)
     local view = CreateScrollBoxListLinearView()
-    view:SetElementExtent(40)
+    view:SetElementExtent(56)
     view:SetElementInitializer("Button", function(row, data) Scan:InitRow(row, data) end)
     ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, view)
     self.box = box
@@ -340,6 +340,24 @@ function Scan.TargetMacro(key)
     return "/targetexact " .. Scan.GameName(key)
 end
 
+Scan.BG_ORDER = { { "wsg", "WSG" }, { "ab", "AB" }, { "di", "DI" }, { "av", "AV" } }
+
+--- "WSG 17/22  AV 4/13  DI 0/1" from their Statistics; each record green above 55%, red below 45%.
+function Scan.BGLine(key)
+    local st = BattleScoreDB.stats[key]
+    if not (st and st.bg) then return nil end
+    local parts = {}
+    for _, b in ipairs(Scan.BG_ORDER) do
+        local r = st.bg[b[1]]
+        if r and (r.g or 0) > 0 then
+            local p = r.w / r.g
+            local c = p > 0.55 and "ff33ff66" or p < 0.45 and "ffff5544" or "ffffffff"
+            parts[#parts + 1] = string.format("|cff888888%s|r |c%s%d/%d|r", b[2], c, r.w, r.g)
+        end
+    end
+    return #parts > 0 and table.concat(parts, "   ") or nil
+end
+
 function Scan:InitRow(row, data)
     if not row.name then
         local hl = row:CreateTexture(nil, "BACKGROUND")
@@ -347,7 +365,9 @@ function Scan:InitRow(row, data)
         row.name = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
         row.name:SetPoint("TOPLEFT", 8, -5); row.name:SetWidth(220); row.name:SetJustifyH("LEFT")
         row.line = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-        row.line:SetPoint("BOTTOMLEFT", 8, 6); row.line:SetWidth(240); row.line:SetJustifyH("LEFT")
+        row.line:SetPoint("TOPLEFT", 8, -22); row.line:SetWidth(240); row.line:SetJustifyH("LEFT")
+        row.bgs = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        row.bgs:SetPoint("BOTTOMLEFT", 8, 6); row.bgs:SetWidth(240); row.bgs:SetJustifyH("LEFT")
         local over = row:CreateTexture(nil, "HIGHLIGHT")
         over:SetAllPoints(); over:SetColorTexture(1, 1, 1, 0.06)
         -- the name area is a secure button, like a unit frame: left-click targets (/targetexact), right-click opens
@@ -381,6 +401,7 @@ function Scan:InitRow(row, data)
     end
     row.name:SetText(string.format("|c%s%s|r", classColor(data.class), data.key))
     row.line:SetText(string.format("%s  |cff888888seen %s|r", ns.Display.Line(data.r) or "", ago(data.t)))
+    row.bgs:SetText(Scan.BGLine(data.key) or "|cff888888no per-battleground record|r")
 end
 
 function Scan:Refresh()

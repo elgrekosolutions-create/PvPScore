@@ -1,6 +1,7 @@
 # BattleScore changelog
 
 ## Unreleased
+- Scanner: each player shows their record per battleground (WSG, AB, DI, AV), green above 55%, red below 45%.
 - Scanner: clicking a player to target them now works with the default key-down setting.
 - Scanner: players drop off the list when they haven't been nearby for 5 minutes (gone into a dungeon, battleground
   or elsewhere); group members drop off as soon as they enter an instance.
