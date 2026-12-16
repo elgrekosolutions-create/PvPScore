@@ -1,16 +1,7 @@
-# BattleScore (BattleScore) changelog
+# BattleScore changelog
 
 ## 0.1.2
-- Everything is BattleScore now: the addon folder, saved data and commands.
-- Commands: `/bscore` or `/battlescore` (replace `/pvps`).
-
-## 0.1.1
-- New name: **BattleScore** (the old name PvPScore was taken). The addon folder, saved data and `/pvps` command kept the old name.
-- Minimap button: the WSG flag icon with a small gold 1500 on it.
-- Tooltip now reads `BattleScore: 1803 - 66% - B`.
-
-## 0.1.0
-First release of **BattleScore** (first named PvPScore). A GearScore-style PvP score for players, built from battleground results.
+First release of **BattleScore**. A GearScore-style PvP score for players, built from battleground results.
 
 **The score**
 - Final score = (win rate rating + performance rating) / 2. 1500 is average and shows yellow.
@@ -26,6 +17,7 @@ First release of **BattleScore** (first named PvPScore). A GearScore-style PvP s
 - Tooltip: `BattleScore: 1803 - 66% - B` (score, win rate, performance tier E–S), or a wider two-line style.
 - Character and inspect windows: the score at the top-left of the model, like GearScore.
 - Battleground panel: each team's average score and its best known players.
+- Minimap button (the WSG flag with a gold 1500): left-click for the player browser, right-click for options.
 - Player browser (minimap button or `/bscore browse`): search, filters, sortable columns, pages, and each player's
   recent matches with how they moved the ratings.
 
