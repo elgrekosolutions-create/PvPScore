@@ -29,7 +29,7 @@ mkdir "%OUT%"
 rem Windows' own bsdtar: Git's GNU tar ignores -a and writes a tar named .zip
 "%SystemRoot%\System32\tar.exe" -a -c -f "%OUT%\%NAME%-%VERSION%.zip" -C "%STAGE%" %NAME% || exit /b 1
 
-powershell -NoProfile -Command "$o=@(); $in=$false; foreach($l in Get-Content '%CL%'){ if($l -match '^## '){ $in=($l -eq '## %VERSION%') }; if($in){$o+=$l} }; $o | Set-Content -Encoding utf8 '%OUT%\CHANGELOG.md'"
+powershell -NoProfile -Command "$o=@(); $in=$false; foreach($l in Get-Content -Encoding UTF8 '%CL%'){ if($l -match '^## '){ $in=($l -eq '## %VERSION%') }; if($in){$o+=$l} }; $o | Set-Content -Encoding utf8 '%OUT%\CHANGELOG.md'"
 > "%OUT%\manifest.txt" (
     echo version: %VERSION%
     echo build:   %BUILD%
