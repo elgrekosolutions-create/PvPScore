@@ -5,7 +5,7 @@
 ## Author: elgrekosolutions-create
 ## SavedVariables: PvPScoreDB
 ## SavedVariablesPerCharacter: PvPScoreCharDB
-## IconTexture: Interface\Icons\Achievement_BG_winWSG
+## IconTexture: Interface\AddOns\PvPScore\Media\Icon
 
 Libs\embeds.xml
 Core.lua

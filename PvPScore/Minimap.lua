@@ -1,7 +1,7 @@
 -- Minimap: round button on the minimap edge. Left-click: player browser. Right-click: options. Drag: move it.
 local _, ns = ...
 
-local ICON = "Interface\\Icons\\Achievement_BG_winWSG"
+local ICON = "Interface\\AddOns\\PvPScore\\Media\\Icon"
 local function place(b)
     local a = math.rad(ns.db.minimap.angle or 200)
     local r = (Minimap:GetWidth() / 2) + 10
