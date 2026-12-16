@@ -31,6 +31,8 @@ R.cfg = {
     healFloor = 0.5,   -- healing pool is at least half our own team's damage (enemy left = no division blow-up)
     minTeam = 3,       -- a side with fewer players than this: the match is not rated
     scoreCap = 1.5,    -- one match score is clamped to +-1.5
+    priorPull = 0.4,   -- no performance data: start 40% of the way from 1500 toward the win rate rating
+    priorWeight = 1,   -- that virtual entry weighs as one full match
     defenderBonus = 0.05, -- small bonus added to the match score of a defender
     -- duration: the first minute is gates/running and doesn't count; a quick decisive match still counts
     skipSeconds = 60, fullDuration = 540, minWeight = 0.5,
@@ -183,10 +185,12 @@ end
 -- ------------------------------------------------------------------ performance
 --- entries: { {s, w, t, def}, ... } oldest first. Uses the newest `window`, newest weighs most.
 -- Returns rating, matches used, defender matches among them.
-function R.PerfRating(entries)
+--- prior: the virtual entry (see R.PerfPrior); defaults to 1500. It weighs as one match, so it fades as real ones arrive.
+function R.PerfRating(entries, prior)
     local c = R.cfg
+    prior = prior or R.BASE
     local count = #entries
-    if count == 0 then return R.BASE, 0, 0 end
+    if count == 0 then return prior, 0, 0 end
     local first = math.max(1, count - c.window + 1)
     local sw, ws, age, mass, defs = 0, 0, 0, 0, 0
     for i = count, first, -1 do
@@ -198,7 +202,13 @@ function R.PerfRating(entries)
     local used = count - first + 1
     local avg = sw > 0 and ws / sw or 0
     local conf = math.min(1, mass / c.perfFullMatches) -- short matches add less confidence
-    return R.BASE + c.perfSpan * tanh(avg / c.perfSoft) * conf, used, defs
+    local real = R.BASE + c.perfSpan * tanh(avg / c.perfSoft) * conf
+    return (c.priorWeight * prior + mass * real) / (c.priorWeight + mass), used, defs
+end
+
+--- Virtual performance entry for players without (enough) match data: a little toward their win rate rating.
+function R.PerfPrior(team)
+    return R.BASE + R.cfg.priorPull * (team - R.BASE)
 end
 
 function R.Final(team, perf) return (team + perf) / 2 end
@@ -334,7 +344,7 @@ function R.Recalc(stats, summaries, matches)
         local sw, sg, sww, swg = R.StatsTotals(st)
         local wins, games = a.wins + sw, a.games + sg
         local team = R.TeamRating(a.ww + sww, a.wg + swg)
-        local perf, pn, defs = R.PerfRating(a.entries)
+        local perf, pn, defs = R.PerfRating(a.entries, R.PerfPrior(team))
         out[k] = { team = team, perf = perf, final = R.Final(team, perf), wins = wins, games = games, pn = pn,
             pct = games > 0 and wins / games or nil, class = a.class,
             last = a.last > 0 and a.last or (st and st.t) or nil,

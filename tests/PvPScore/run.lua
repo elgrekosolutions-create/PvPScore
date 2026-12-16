@@ -54,7 +54,11 @@ do
     local e = {}
     for i = 1, 20 do e[i] = { s = i <= 10 and 1.0 or -1.0, w = 1, t = i } end
     check(R.PerfRating(e) < 800, "perf: only the last 10 count (old good ones forgotten)")
-    check(near(R.PerfRating({ { s = 1.2, w = 1, t = 1 } }), 1599, 3), "perf: one great match = ~1600")
+    check(near(R.PerfRating({ { s = 1.2, w = 1, t = 1 } }), 1549, 3), "perf: one great match = ~1550 (virtual entry still half)")
+    check(near(R.PerfRating({}, R.PerfPrior(2400)), 1860, 1), "perf: no data = virtual entry 40% toward the win rate")
+    local ten = {}
+    for i = 1, 10 do ten[i] = { s = 0, w = 1, t = i } end
+    check(R.PerfRating(ten, R.PerfPrior(2400)) < 1550, "perf: virtual entry fades once real matches exist")
     check(R.PerfRating({ { s = 1.2, w = 0.4, t = 1 } }) < 1550, "perf: short match moves less")
     local mixed = { { s = -1, w = 1, t = 1 }, { s = 1, w = 1, t = 2 } }
     check(R.PerfRating(mixed) > 1500, "perf: newest weighs more")
