@@ -4,7 +4,7 @@ local n, cat = tonumber(arg[1]) or 80, arg[2]
 local root = "E:/World of Warcraft/_forever_/WTF/Account/"
 local p = io.popen('dir /b /s "' .. root:gsub("/", "\\") .. 'PvPScore.lua" 2>nul')
 local best
-for path in p:lines() do if not path:find("\\[^\\]+\\[^\\]+\\SavedVariables") or not best then best = path end end
+for path in p:lines() do if path:find("\\Account\\[^\\]+\\SavedVariables\\PvPScore%.lua$") then best = path end end
 p:close()
 assert(best, "no PvPScore.lua under " .. root)
 dofile(best)

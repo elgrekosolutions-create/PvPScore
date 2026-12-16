@@ -142,41 +142,84 @@ ns:On("ID_UPDATED", function()
     D.AddTo(GameTooltip, r)
 end)
 
--- Character / inspect window text, bottom-left of the model like GearScore.
+-- Character / inspect window: GearScore-style label on top of the model, bottom-left.
+-- An overlay frame (not a bare font string) so the 3D model can't draw over it.
 local function makeLabel(parent, anchor)
-    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    fs:SetPoint("BOTTOMLEFT", anchor or parent, "BOTTOMLEFT", 8, 8)
-    fs:SetJustifyH("LEFT")
-    return fs
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(160, 40)
+    f:SetFrameStrata(parent:GetFrameStrata() or "MEDIUM")
+    f:SetFrameLevel((parent:GetFrameLevel() or 1) + 20)
+    f:SetPoint("BOTTOMLEFT", anchor or parent, "BOTTOMLEFT", 10, 10)
+    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.title:SetPoint("BOTTOMLEFT", 0, 16)
+    f.title:SetJustifyH("LEFT")
+    f.line = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.line:SetPoint("BOTTOMLEFT", 0, 0)
+    f.line:SetJustifyH("LEFT")
+    f:EnableMouse(false)
+    return f
 end
 
-local function setLabel(fs, unit)
-    if not fs then return end
+local function setLabel(f, unit)
+    if not f then return end
     local key = unit and S.Bool(UnitIsPlayer(unit)) and ns.Util.FullName(unit)
     local r = key and ns.Store.Get(key)
-    fs:SetText(D.HasData(r) and ("PvPScore\n" .. D.Line(r)) or "")
-    ns.Log("ui", "label %s key=%s -> %s", unit, key, r and "score" or "none")
+    if D.HasData(r) then
+        f.title:SetText("PvPScore " .. D.ScoreText(r))
+        local parts = {}
+        if r.pct then parts[#parts + 1] = string.format("|c%s%d%%|r", R.Hex(R.Color(r.team)), math.floor(r.pct * 100 + 0.5)) end
+        if r.tier and not r.est then parts[#parts + 1] = string.format("|c%s%s|r", R.Hex(R.Color(r.perf)), r.tier) end
+        f.line:SetText(table.concat(parts, " - "))
+        f:Show()
+    else
+        f:Hide()
+    end
+    f.key = key
+    ns.Log("ui", "label %s key=%s -> %s (anchor %s, shown %s)", unit, key, D.HasData(r) and "score" or "none",
+        f.anchorName, f:IsVisible())
 end
 
 local charLabel, inspectLabel
+local function inspectUnit()
+    local f = _G.InspectFrame
+    return f and f.unit and S.Str(f.unit)
+end
+
 ns:On("ID_LOADED", function()
     local pd = _G.PaperDollFrame
     if pd then
-        charLabel = makeLabel(pd, _G.CharacterModelScene)
+        local anchor = _G.CharacterModelScene or _G.CharacterModelFrame
+        charLabel = makeLabel(pd, anchor)
+        charLabel.anchorName = anchor and anchor:GetName() or "PaperDollFrame"
         pd:HookScript("OnShow", function() setLabel(charLabel, "player") end)
     end
-    ns.Log("load", "character label %s", charLabel and "created" or "NOT created (no PaperDollFrame)")
+    ns.Log("load", "character label %s (anchor %s)", charLabel and "created" or "NOT created", charLabel and charLabel.anchorName)
 end)
-ns:On("ID_UPDATED", function() if charLabel and charLabel:IsVisible() then setLabel(charLabel, "player") end end)
-ns:On("ID_CONFIG_CHANGED", function() if charLabel and charLabel:IsVisible() then setLabel(charLabel, "player") end end)
 
-ns:On("ADDON_LOADED", function(name)
-    if name ~= "Blizzard_InspectUI" or inspectLabel then return end
-    local f = _G.InspectPaperDollFrame
-    if f then inspectLabel = makeLabel(f, _G.InspectModelFrame) end
-    ns.Log("load", "inspect label %s", inspectLabel and "created" or "NOT created")
-end)
+local function buildInspect()
+    if inspectLabel then return end
+    local parent = _G.InspectPaperDollFrame or _G.InspectFrame
+    if not parent then return end
+    local anchor = _G.InspectModelFrame or _G.InspectModelScene or parent
+    inspectLabel = makeLabel(parent, anchor)
+    inspectLabel.anchorName = anchor.GetName and anchor:GetName() or "?"
+    parent:HookScript("OnShow", function() setLabel(inspectLabel, inspectUnit()) end)
+    ns.Log("load", "inspect label created (parent %s, anchor %s)", parent:GetName(), inspectLabel.anchorName)
+end
+
+ns:On("ADDON_LOADED", function(name) if name == "Blizzard_InspectUI" then buildInspect() end end)
 ns:On("INSPECT_READY", function()
-    local f = _G.InspectFrame
-    if inspectLabel and f and f.unit then setLabel(inspectLabel, f.unit) end
+    buildInspect()
+    local unit = inspectUnit()
+    if not unit then return end
+    setLabel(inspectLabel, unit)
+    -- unknown player: ask for their Statistics now; the label fills in when they arrive
+    if not D.HasData(ns.Store.Get(ns.Util.FullName(unit) or "")) and ns.Stats then ns.Stats.Request(unit, "inspect") end
 end)
+
+local function refresh()
+    if charLabel and charLabel:GetParent():IsVisible() then setLabel(charLabel, "player") end
+    if inspectLabel and inspectLabel:GetParent():IsVisible() then setLabel(inspectLabel, inspectUnit()) end
+end
+ns:On("ID_UPDATED", refresh)
+ns:On("ID_CONFIG_CHANGED", refresh)

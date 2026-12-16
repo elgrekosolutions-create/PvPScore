@@ -53,3 +53,4 @@ Shown in the tooltip (and the character and inspect windows), coloured like Gear
 | 32 | Cross-team consistency (KB vs deaths, healing vs damage) never refuses a match, since long AVs rotate players; it only decides which version drops in a conflict. Hard limits still refuse. |
 | 33 | Win rate keeps the linear pull toward 50% up to 100 games (considered a square-root version; kept the current one: a short record like 2/10 staying near average is acceptable). |
 | 34 | Win rate curve is flat near 50% (45–55% within ±150 of 1500) and steep further out; 66% over 100 games still = 2400. |
+| 35 | Character and inspect windows show a GearScore-style label (score, then win % - tier) on an overlay above the model; inspecting an unknown player requests their Statistics. |

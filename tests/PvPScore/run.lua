@@ -613,5 +613,30 @@ do -- a 2-hour AV: players rotated, the board no longer adds up, but with no con
     check(ok2 and ns.Store.MatchCount() == 1, "long AV: in a conflict the inconsistent version is the one dropped")
     check(#M.errors == 0, "long AV: no errors")
 end
+
+do -- character and inspect window labels
+    local M, ns = setup({ before = function()
+        _G.PaperDollFrame = CreateFrame("Frame", "PaperDollFrame", UIParent)
+        _G.CharacterModelScene = CreateFrame("Frame", "CharacterModelScene", _G.PaperDollFrame)
+    end })
+    _G.InspectFrame = CreateFrame("Frame", "InspectFrame", UIParent)
+    _G.InspectPaperDollFrame = CreateFrame("Frame", "InspectPaperDollFrame", _G.InspectFrame)
+    _G.InspectModelFrame = CreateFrame("Frame", "InspectModelFrame", _G.InspectPaperDollFrame)
+    M.fire("ADDON_LOADED", "Blizzard_InspectUI")
+    M.unit("target", { name = "Bob", guid = "Player-1-0002", isPlayer = true })
+    UnitFullName = function(u) if u == "target" then return "Bob", "Smith" end return "Me", "Surname" end
+    PvPScoreDB.stats["Bob-Smith"] = { w = 66, g = 100, t = 1 }
+    ns.Store.Recalc()
+    _G.InspectFrame.unit = "target"
+    M.fire("INSPECT_READY", "Player-1-0002")
+    local found
+    for _, l in ipairs(PvPScoreDB.log) do if l:find("label target key=Bob%-Smith %-> score") then found = true end end
+    check(found, "inspect: label filled for the inspected player")
+    local created
+    for _, l in ipairs(PvPScoreDB.log) do if l:find("inspect label created") then created = true end end
+    check(created, "inspect: label created on the inspect window")
+    check(#M.errors == 0, "labels: no errors")
+    _G.PaperDollFrame, _G.CharacterModelScene, _G.InspectFrame, _G.InspectPaperDollFrame, _G.InspectModelFrame = nil, nil, nil, nil, nil
+end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end
