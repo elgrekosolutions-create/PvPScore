@@ -83,12 +83,12 @@ local function duration(evDuration)
     end
     local e = S.Num(evDuration)
     if e and e > 0 then return e end
-    local m = PvPScoreCharDB.match
+    local m = BattleScoreCharDB.match
     return m and m.start and (time() - m.start) or 0
 end
 
 function Match.Store(m, winner, dur)
-    local cur = PvPScoreCharDB.match
+    local cur = BattleScoreCharDB.match
     if cur and cur.done then ns.Log("match", "already stored this match"); return false end
     local rec = {
         t = GetServerTime and GetServerTime() or time(), map = cur and cur.map, name = cur and cur.name,
@@ -98,7 +98,7 @@ function Match.Store(m, winner, dur)
     local before = me and ns.Store.Get(me)
     before = before and before.final or R.BASE
     if not ns.Store.AddMatch(rec, "self") then return false end
-    PvPScoreCharDB.match = { done = true, map = cur and cur.map, start = cur and cur.start }
+    BattleScoreCharDB.match = { done = true, map = cur and cur.map, start = cur and cur.start }
     ns.Store.Recalc()
     local after = me and ns.Store.Get(me)
     if after then
@@ -139,12 +139,12 @@ end)
 ns:On("PLAYER_ENTERING_WORLD", function()
     if inBattleground() then
         local name, _, _, _, _, _, _, mapID = GetInstanceInfo()
-        local m = PvPScoreCharDB.match
+        local m = BattleScoreCharDB.match
         if not m or m.map ~= mapID or time() - (m.start or 0) > 3 * 3600 then
-            PvPScoreCharDB.match = { map = mapID, name = S.Str(name), start = time() }
+            BattleScoreCharDB.match = { map = mapID, name = S.Str(name), start = time() }
             ns.Log("match", "entered %s (map %s)", name, mapID)
         end
     else
-        PvPScoreCharDB.match = nil
+        BattleScoreCharDB.match = nil
     end
 end)

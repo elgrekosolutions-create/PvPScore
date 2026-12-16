@@ -12,7 +12,7 @@ local _, ns = ...
 local Comm = {}
 ns.Comm = Comm
 
-Comm.PREFIX = "PvPScore1"
+Comm.PREFIX = "BattleScore1"
 Comm.PROTOCOL = 1
 Comm.CHANNELS = { "party", "friends", "guild", "bg" }
 local HAVE_MAX, SEND_MAX, FRIENDS_MAX = 40, 10, 25
@@ -112,7 +112,7 @@ end
 
 local function inLastBattleground(sender)
     local n, best = nameOf(sender), nil
-    for _, m in pairs(PvPScoreDB.matches) do
+    for _, m in pairs(BattleScoreDB.matches) do
         if m.src == "self" and (not best or (m.t or 0) > (best.t or 0)) then best = m end
     end
     if best and time() - (best.t or 0) < 3600 then
@@ -153,7 +153,7 @@ end
 
 function Comm.RecentIds()
     local list = {}
-    for id, m in pairs(PvPScoreDB.matches) do list[#list + 1] = { id = id, t = m.t or 0 } end
+    for id, m in pairs(BattleScoreDB.matches) do list[#list + 1] = { id = id, t = m.t or 0 } end
     table.sort(list, function(a, b) return a.t > b.t end)
     local ids = {}
     for i = 1, math.min(HAVE_MAX, #list) do ids[i] = list[i].id end
@@ -275,7 +275,7 @@ function Comm.OnMessage(prefix, text, dist, sender)
     if not Comm.Enabled(ch) then ns.Log("comm", "%s from %s ignored: our %s box is off", msg.op, sender, tostring(ch)); return end
     if not Comm.SenderFits(ch, sender, dist) then ns.Log("comm", "%s from %s ignored: not in our %s", msg.op, sender, ch); return end
     ns.Log("comm", "got %s [%s] from %s via %s", msg.op, ch, sender, dist)
-    local d = PvPScoreDB
+    local d = BattleScoreDB
     if msg.op == "have" and type(msg.ids) == "table" then
         local want = {}
         for i, id in ipairs(msg.ids) do

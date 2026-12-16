@@ -1,6 +1,6 @@
 -- Display: the score where GearScore put its number.
--- Tooltip, "short" (default):  PvPScore: 1803 - 66% - B      score / win rate % / performance tier
---          "wide":             PvPScore: 1803
+-- Tooltip, "short" (default):  BattleScore: 1803 - 66% - B      score / win rate % / performance tier
+--          "wide":             BattleScore: 1803
 --                              Win rate 2219 *  Performance 2420  (34 BGs, 10 rated)
 -- A "?" follows the score when win rate and performance disagree a lot (see Rating.Tag).
 -- Nothing is drawn for players without data; parts that aren't known yet are left out.
@@ -52,10 +52,10 @@ function D.WideLines(r)
     end
     if (r.pn or 0) > 0 then split[#split + 1] = string.format("|c%sPerformance|r %s", c.perf, R.Colored(r.perf)) end
     split[#split + 1] = string.format("|c%s(%d BGs, %d rated)|r", c.label, r.games or 0, r.pn or 0)
-    return "PvPScore: " .. D.ScoreText(r), table.concat(split, "  ")
+    return "BattleScore: " .. D.ScoreText(r), table.concat(split, "  ")
 end
 
---- Longer form for /pvps and the browser
+--- Longer form for /bscore and the browser
 function D.Details(r)
     local perf = r.est and string.format("|cff999999~%d estimated from the win rate|r", r.perf + 0.5) or R.Colored(r.perf)
     return string.format("win rate %s (%d/%d%s), performance %s (%d rated%s)%s", R.Colored(r.team), r.wins or 0,

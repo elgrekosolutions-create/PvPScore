@@ -1,32 +1,32 @@
 # Architecture
 
 ```
-PvPScore/
-  PvPScore.toc
+BattleScore/
+  BattleScore.toc
   Core.lua        namespace, event bus (ns:On / ns:Fire, internal events ID_*), Queue, Ticker, FullName
   Build.lua       build stamp; dev installs get ns.devInstall and the dev seed appended by deploy.bat
   Util/Secret.lua the only place that touches possibly-secret values
-  Log.lua         ring buffer in PvPScoreDB.log (1500 lines dev, 200 release), chat echo on dev installs
+  Log.lua         ring buffer in BattleScoreDB.log (1500 lines dev, 200 release), chat echo on dev installs
   Rating.lua      all math, no WoW globals (tests and tools load it directly)
   Store.lua       saved data, trust rules, folding, recomputation
   Stats.lua       Statistics: own (GetStatistic) and others (achievement comparison)
   Match.lua       end-of-BG scoreboard → match record
   Comm.lua        sharing with guild / party (AceComm + LibSerialize + LibDeflate)
-  Config.lua      user options (PvPScoreDB.profile), ID_CONFIG_CHANGED
+  Config.lua      user options (BattleScoreDB.profile), ID_CONFIG_CHANGED
   Display.lua     tooltip (short / wide), character / inspect window label
   BGFrame.lua     battleground panel: team averages, best known players
   Browser.lua     player browser window
   Options.lua     AceConfig options window (General, Auto sync, Developer on dev installs)
   Minimap.lua     minimap button (left: browser, right: options)
-  Slash.lua       /pvps
+  Slash.lua       /bscore
 tools/
-  backtest.lua    replay PSH matches, report, write data/PvPScore/DevSeed.lua
+  backtest.lua    replay PSH matches, report, write data/BattleScore/DevSeed.lua
   scenarios.lua   sample outputs of the model
   log.lua         print the in-game log from the SavedVariables file
-tests/PvPScore/run.lua  offline tests on the mock client
+tests/BattleScore/run.lua  offline tests on the mock client
 ```
 
-## Saved data (PvPScoreDB, schema 2)
+## Saved data (BattleScoreDB, schema 2)
 | Field | Content | Kind |
 |---|---|---|
 | `stats[key]` | `{ w, g, t }` BGs won / played from Statistics, read at time t | source |
@@ -54,8 +54,8 @@ same rating as the full one. Caveat: folded scores are frozen with the formula o
 ## Logging and debugging (dev installs)
 - `ns.Log(cat, fmt, ...)`: categories error, load, tooltip, stats, match, comm, store, ui. Arguments go through
   `Secret.Describe`, so a log line can never trip on a secret value. Repeated identical lines are throttled (2 s).
-- Dev installs echo error, load, stats, match, comm and tooltip to chat by default; `/pvps debug off|on|<category>` changes that.
-- `/pvps log [n]` in game; `tools\bin\lua5.1.exe tools\log.lua [n] [category]` reads it from disk after /reload.
+- Dev installs echo error, load, stats, match, comm and tooltip to chat by default; `/bscore debug off|on|<category>` changes that.
+- `/bscore log [n]` in game; `tools\bin\lua5.1.exe tools\log.lua [n] [category]` reads it from disk after /reload.
 - At load: missing modules are reported (a file that failed to load is otherwise silent), plus whether the tooltip hooks
   and the character window label were installed.
 - Event-handler errors go to the log with a short stack.

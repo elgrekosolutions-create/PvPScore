@@ -1,6 +1,6 @@
 # Sharing and trust
 
-## Protocol (Comm.lua, prefix `PvPScore1`, protocol 1)
+## Protocol (Comm.lua, prefix `BattleScore1`, protocol 1)
 Four auto sync boxes in the options: **party**, **friends**, **guild**, **battleground**. Every message carries its box
 (`ch`). The receiver drops it unless (1) its own box is ticked and (2) the sender really is in that group: in the
 party/raid, on the friends list, in the guild, or in the same battleground (instance chat, or in our last match). For

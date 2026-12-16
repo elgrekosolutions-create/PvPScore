@@ -1,7 +1,11 @@
-# BattleScore (PvPScore) changelog
+# BattleScore (BattleScore) changelog
+
+## 0.1.2
+- Everything is BattleScore now: the addon folder, saved data and commands.
+- Commands: `/bscore` or `/battlescore` (replace `/pvps`).
 
 ## 0.1.1
-- New name: **BattleScore** (PvPScore was taken). Your saved data, the addon folder and the `/pvps` command stay the same.
+- New name: **BattleScore** (the old name PvPScore was taken). The addon folder, saved data and `/pvps` command kept the old name.
 - Minimap button: the WSG flag icon with a small gold 1500 on it.
 - Tooltip now reads `BattleScore: 1803 - 66% - B`.
 
@@ -22,7 +26,7 @@ First release of **BattleScore** (first named PvPScore). A GearScore-style PvP s
 - Tooltip: `BattleScore: 1803 - 66% - B` (score, win rate, performance tier E–S), or a wider two-line style.
 - Character and inspect windows: the score at the top-left of the model, like GearScore.
 - Battleground panel: each team's average score and its best known players.
-- Player browser (minimap button or `/pvps browse`): search, filters, sortable columns, pages, and each player's
+- Player browser (minimap button or `/bscore browse`): search, filters, sortable columns, pages, and each player's
   recent matches with how they moved the ratings.
 
 **Sharing (optional)**
@@ -31,10 +35,10 @@ First release of **BattleScore** (first named PvPScore). A GearScore-style PvP s
   resolved in favour of your own data, and sending too much gets a sender ignored.
 - Syncing never runs in combat or in the 10 seconds after, and is spread out so it can't cause lag.
 
-**Commands** (`/pvps` or `/pvpscore`)
-- `/pvps`: score of your target, or yours.
-- `/pvps <name>`: score of players whose name starts with that text.
-- `/pvps browse`: open the player browser (also: left-click the minimap button).
-- `/pvps options`: open the options (also: right-click the minimap button).
-- `/pvps info`: what the addon knows: players, matches, sync status.
-- `/pvps sync`: offer your recent matches to the groups you ticked now, instead of waiting.
+**Commands** (`/bscore` or `/battlescore`)
+- `/bscore`: score of your target, or yours.
+- `/bscore <name>`: score of players whose name starts with that text.
+- `/bscore browse`: open the player browser (also: left-click the minimap button).
+- `/bscore options`: open the options (also: right-click the minimap button).
+- `/bscore info`: what the addon knows: players, matches, sync status.
+- `/bscore sync`: offer your recent matches to the groups you ticked now, instead of waiting.

@@ -98,8 +98,8 @@ end
 -- SavedVariables
 ns:On("ADDON_LOADED", function(name)
     if name ~= ADDON then return end
-    PvPScoreDB = ns.Util.Merge(PvPScoreDB or {}, { profile = {} })
-    PvPScoreCharDB = PvPScoreCharDB or {}
-    ns.db = PvPScoreDB.profile
+    BattleScoreDB = ns.Util.Merge(BattleScoreDB or {}, { profile = {} })
+    BattleScoreCharDB = BattleScoreCharDB or {}
+    ns.db = BattleScoreDB.profile
     ns:Fire("ID_LOADED")
 end)

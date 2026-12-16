@@ -1,4 +1,4 @@
-# PvPScore: overview and decisions
+# BattleScore: overview and decisions
 
 ## Goal
 A GearScore-style number on every player, but for PvP: how good they are in battlegrounds.
@@ -46,7 +46,7 @@ Shown in the tooltip (and the character and inspect windows), coloured like Gear
 | 25 | Shared messages have size and rate limits like WhatTheDamage (see 04). |
 | 26 | No performance data: a virtual entry 40% of the way from 1500 toward the win rate rating; it fades out over the first 10 matches, and a match always moves performance toward what it shows. |
 | 27 | Deaths matter little (8%, and dying less than average earns at most +0.5 before weighting): being AFK or never taking risks must not pay. |
-| 28 | Performance estimate leans harder on a well-supported win rate (40% → 80% of the way at 100+ games). Estimates show only in the player browser and /pvps (grey, ~); never in the tooltip. |
+| 28 | Performance estimate leans harder on a well-supported win rate (40% → 80% of the way at 100+ games). Estimates show only in the player browser and /bscore (grey, ~); never in the tooltip. |
 | 29 | Sync only runs in calm time: never in combat or within 10 s after it, one job per 0.15 s, batched recomputes. |
 | 30 | Conflicting versions of one BG: foreign loses first, then impossible, then the one that inflates more; ties keep the one we had. Small damage/healing differences (DoT/HoT ticks after the end, ≤ 3% or 3,000) are the same match, not a conflict. |
 | 31 | All flat numbers in the checks scale with the match (median player output, damage per KB), so they work in every level bracket. |

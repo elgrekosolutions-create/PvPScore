@@ -1,4 +1,4 @@
--- /pvpscore (/pvps)
+-- /battlescore (/bscore)
 --   (nothing)        target's score, or yours
 --   <name>           look someone up ("Name" or "Name-Surname", prefix match)
 --   info             counts: players, matches, folded, peers
@@ -15,17 +15,17 @@ local function show(key, r)
     say("   %s", ns.Display.Details(r))
 end
 
-SLASH_PVPSCORE1, SLASH_PVPSCORE2 = "/pvpscore", "/pvps"
-SlashCmdList.PVPSCORE = function(msg) -- luacheck: ignore 122
+SLASH_BATTLESCORE1, SLASH_BATTLESCORE2 = "/battlescore", "/bscore"
+SlashCmdList.BATTLESCORE = function(msg) -- luacheck: ignore 122
     msg = (msg or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    local d = PvPScoreDB
+    local d = BattleScoreDB
     local cmd, arg = msg:match("^(%S*)%s*(.-)$")
     cmd = cmd:lower()
     if msg == "" then
         local unit = UnitExists("target") and UnitIsPlayer("target") and "target" or "player"
         local key = ns.Util.FullName(unit)
         local r = ns.Store.Get(key)
-        ns.Log("ui", "/pvps on %s key=%s -> %s", unit, key, r and "score" or "no data")
+        ns.Log("ui", "/bscore on %s key=%s -> %s", unit, key, r and "score" or "no data")
         if r then show(key, r) else say("no data for %s yet.", tostring(key)) end
     elseif cmd == "info" then
         local n, f, p = 0, 0, 0

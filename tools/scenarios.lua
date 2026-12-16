@@ -1,5 +1,5 @@
 -- Prints sample outputs of the rating model. Usage (repo root): tools\bin\lua5.1.exe tools\scenarios.lua
-local R = dofile("PvPScore/Rating.lua")
+local R = dofile("BattleScore/Rating.lua")
 
 -- team(t, n, dmgEach, healEach): n plain players
 local function team(t, n, dmg, heal, prefix)

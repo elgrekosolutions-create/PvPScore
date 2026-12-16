@@ -1,4 +1,4 @@
--- Offline scenario tests for PvPScore. Run by test.bat PvPScore (from the repo root).
+-- Offline scenario tests for BattleScore. Run by test.bat BattleScore (from the repo root).
 package.path = "tools/sim/?.lua;" .. package.path
 local print = print -- wowmock replaces the global print
 
@@ -17,7 +17,7 @@ local function join(a, b) local o = {} for _, p in ipairs(a) do o[#o + 1] = p en
 
 -- ---------------------------------------------------------------- pure math
 do
-    local R = dofile("PvPScore/Rating.lua")
+    local R = dofile("BattleScore/Rating.lua")
     check(R.TeamRating(0, 0) == 1500, "win rate: no games = 1500")
     check(near(R.TeamRating(50, 100), 1500), "win rate: 50% = 1500")
     check(near(R.TeamRating(66, 100), 2400, 5), "win rate: 66% of 100 = 2400")
@@ -90,7 +90,7 @@ end
 -- ---------------------------------------------------------------- addon in the mock client
 local function setup(opts)
     package.loaded.wowmock = nil
-    PvPScoreDB, PvPScoreCharDB = opts and opts.db or nil, nil
+    BattleScoreDB, BattleScoreCharDB = opts and opts.db or nil, nil
     local M = require("wowmock")
     time = function() return math.floor(M.now) end
     M.unit("player", { name = "Me", guid = "Player-1-0001", level = 60, health = 5000, max = 5000, isPlayer = true })
@@ -100,13 +100,13 @@ local function setup(opts)
     IsInInstance = function() return false, "none" end
     IsInGuild = function() return true end
     if opts and opts.before then opts.before(M) end
-    local ns = M.loadAddon("PvPScore", "PvPScore")
+    local ns = M.loadAddon("BattleScore", "BattleScore")
     if opts and opts.seed then
         ns.devInstall = true
         ns.devSeed = { id = 7, stats = { ["Old-Friend"] = { w = 1, g = 2, t = 0 } },
             matches = { { t = 500, dur = 900, winner = 0, players = join(team(0, 3, 100, 0, "s"), team(1, 3, 100, 0, "t")) } } }
     end
-    M.boot("PvPScore")
+    M.boot("BattleScore")
     M.advance(4)
     return M, ns
 end
@@ -114,8 +114,8 @@ end
 do
     local M, ns = setup()
     check(ns.db ~= nil and #M.errors == 0, "loads without errors")
-    check(PvPScoreDB.schema == 2, "fresh install at current schema")
-    check(PvPScoreDB.stats["Me-Surname"] and PvPScoreDB.stats["Me-Surname"].g == 34, "own Statistics read at login")
+    check(BattleScoreDB.schema == 2, "fresh install at current schema")
+    check(BattleScoreDB.stats["Me-Surname"] and BattleScoreDB.stats["Me-Surname"].g == 34, "own Statistics read at login")
     check(ns.Store.Get("Me-Surname") and ns.Store.Get("Me-Surname").team > 1500, "own score derived")
     check(ns.Stats.Parse("--") == 0 and ns.Stats.Parse("1,234") == 1234 and ns.Stats.Parse(M.secret()) == nil,
         "parse '--', thousands, secret")
@@ -123,13 +123,13 @@ end
 
 do
     local M = setup({ seed = true })
-    check(PvPScoreDB.stats["Old-Friend"] and PvPScoreDB.players.s1, "dev seed: stats + matches imported")
+    check(BattleScoreDB.stats["Old-Friend"] and BattleScoreDB.players.s1, "dev seed: stats + matches imported")
     check(#M.errors == 0, "dev seed: no errors")
 end
 
 do -- v1 -> v2 migration keeps Statistics
     local M = setup({ db = { profile = {}, schema = 1, players = { ["X-Y"] = { seedW = 7, seedG = 10, statT = 5, delta = 3 } } } })
-    check(PvPScoreDB.schema == 2 and PvPScoreDB.stats["X-Y"].g == 10 and PvPScoreDB.players["X-Y"].delta == nil,
+    check(BattleScoreDB.schema == 2 and BattleScoreDB.stats["X-Y"].g == 10 and BattleScoreDB.players["X-Y"].delta == nil,
         "migration v1->v2: Statistics kept, derived values rebuilt")
     check(#M.errors == 0, "migration: no errors")
 end
@@ -179,7 +179,7 @@ do
     for _, s in ipairs(M.comm.sent) do dists[s.dist] = ns.Comm.Decode(s.text) end
     check(dists.GUILD and dists.GUILD.op == "have" and dists.GUILD.ch == "guild", "sync: announce to guild with its box")
     check(dists.WHISPER and dists.WHISPER.ch == "friends", "sync: announce to online friends")
-    local id = next(PvPScoreDB.matches)
+    local id = next(BattleScoreDB.matches)
     M.comm.sent = {}
     M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "want", ch = "friends", ids = { id } }), "WHISPER", "Friend-A")
     M.advance(1)
@@ -220,7 +220,7 @@ do
     local score = ns.Store.Get("n1").final
     ns.Store.Compact(0)
     ns.Store.Recalc()
-    check(ns.Store.MatchCount() == 0 and PvPScoreDB.summaries.n1 and near(ns.Store.Get("n1").final, score, 0.01),
+    check(ns.Store.MatchCount() == 0 and BattleScoreDB.summaries.n1 and near(ns.Store.Get("n1").final, score, 0.01),
         "compact: summaries replace matches, same score")
     M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", ch = "friends", m = new }), "WHISPER", "Friend-E")
     check(ns.Store.MatchCount() == 0, "compact: folded match can't be re-added")
@@ -229,7 +229,7 @@ end
 
 -- ---------------------------------------------------------------- objectives, duration, tags, trust
 do
-    local R = dofile("PvPScore/Rating.lua")
+    local R = dofile("BattleScore/Rating.lua")
     check(R.ObjCategory("Bases Defended") == "defend" and R.ObjCategory("Flag Returns") == "ret"
         and R.ObjCategory("Flag Captures") == "cap" and R.ObjCategory("Towers Assaulted") == "assault",
         "objectives: columns classified by name")
@@ -263,20 +263,20 @@ do -- trust in the mock client
         return m
     end
     check(not St.AddMatch(game(5000), "Stranger"), "trust: sender must have played in the match")
-    check(PvPScoreDB.peers.Stranger.strikes == 1, "trust: strike recorded")
+    check(BattleScoreDB.peers.Stranger.strikes == 1, "trust: strike recorded")
 
     -- own record beats a friend's different version of the same game
     St.AddMatch(game(10000), "self")
     local ok, why = St.AddMatch(game(10030, 20000), "Ann-1")
-    check(not ok and why == "conflict: foreign" and PvPScoreDB.peers["Ann-1"].strikes == 1, "trust: own record wins, sender struck")
+    check(not ok and why == "conflict: foreign" and BattleScoreDB.peers["Ann-1"].strikes == 1, "trust: own record wins, sender struck")
 
     -- two friends disagree: the version giving someone the bigger gain goes, the other stays
     local okA = St.AddMatch(game(20000, 30000), "Ann-2")   -- Ann-1 inflated
     local okB, whyB = St.AddMatch(game(20020, 5000), "Bob-3")
     local kept
-    for _, m in pairs(PvPScoreDB.matches) do if m.t == 20000 or m.t == 20020 then kept = m end end
+    for _, m in pairs(BattleScoreDB.matches) do if m.t == 20000 or m.t == 20020 then kept = m end end
     check(okA and okB and kept and kept.t == 20020, "conflict: the higher-gain version is removed, the other kept")
-    check(PvPScoreDB.peers["Ann-2"] and PvPScoreDB.peers["Ann-2"].strikes >= 1, "conflict: sender of the removed version struck")
+    check(BattleScoreDB.peers["Ann-2"] and BattleScoreDB.peers["Ann-2"].strikes >= 1, "conflict: sender of the removed version struck")
     local ok3, why3 = St.AddMatch(game(20030, 60000), "Ann-4")
     check(not ok3 and why3 == "conflict: higher gain", "conflict: an inflated newcomer is refused")
     -- impossible loses before gain is even looked at
@@ -294,8 +294,8 @@ do -- trust in the mock client
     later.players[6].heal = 15                          -- a HoT tick (under 2% of a typical player)
     local ok5, why5 = St.AddMatch(later, "Bob-9")
     check(not ok5 and why5 == "duplicate (within tolerance)", "tolerance: small damage/healing differences are the same match")
-    check(not PvPScoreDB.peers["Bob-9"] or PvPScoreDB.peers["Bob-9"].strikes == 0, "tolerance: no strike for ticks")
-    check(PvPScoreDB.alias[later.id] ~= nil, "tolerance: alias remembered")
+    check(not BattleScoreDB.peers["Bob-9"] or BattleScoreDB.peers["Bob-9"].strikes == 0, "tolerance: no strike for ticks")
+    check(BattleScoreDB.alias[later.id] ~= nil, "tolerance: alias remembered")
     local diffKB = game(50030, 10000)
     diffKB.players[2].kb = 7
     local ok6 = St.AddMatch(diffKB, "Bob-10")
@@ -309,7 +309,7 @@ end
 
 -- ---------------------------------------------------------------- BG weights, tiers, tooltip, logging
 do
-    local R = dofile("PvPScore/Rating.lua")
+    local R = dofile("BattleScore/Rating.lua")
     check(R.BGWeight(30) > R.BGWeight(529) and R.BGWeight(529) > R.BGWeight(489) and R.BGWeight(489) >= 1,
         "bg weight: AV > AB > WSG")
     check(R.BGWeight(529) == R.BGWeight(2997), "bg weight: AB = Darkspear")
@@ -331,7 +331,7 @@ do
     local M, ns = setup({ before = function() Enum.TooltipDataType = { Unit = 2 } end })
     M.unit("mouseover", { name = "Bob", guid = "Player-1-0002", isPlayer = true })
     UnitFullName = function(u) if u == "mouseover" then return "Bob", "Smith" end return "Me", "Surname" end
-    PvPScoreDB.stats["Bob-Smith"] = { w = 66, g = 100, t = 1 }
+    BattleScoreDB.stats["Bob-Smith"] = { w = 66, g = 100, t = 1 }
     ns.Store.Recalc()
     local lines = {}
     GameTooltip.GetUnit = function() return "Bob", "mouseover" end
@@ -361,10 +361,10 @@ do
     hookFn(GameTooltip, { guid = "Player-1-0003" })
     check(#lines == 2 and lines[2]:find("Win rate"), "tooltip: wide mode draws two lines")
     local found
-    for _, l in ipairs(PvPScoreDB.log) do if l:find("%[tooltip%]") and l:find("Bob%-Smith") then found = true end end
+    for _, l in ipairs(BattleScoreDB.log) do if l:find("%[tooltip%]") and l:find("Bob%-Smith") then found = true end end
     check(found, "log: tooltip lookup logged to SavedVariables")
     ns.OnError("boom")
-    check(PvPScoreDB.log[#PvPScoreDB.log]:find("%[error%] boom"), "log: errors captured")
+    check(BattleScoreDB.log[#BattleScoreDB.log]:find("%[error%] boom"), "log: errors captured")
     TooltipDataProcessor = nil
 end
 
@@ -383,8 +383,8 @@ do -- options table, browser rows, bg panel, question mark
     t.args.sync.args.bg.set(nil, true)
     check(ns.db.sync.bg == true, "options: sync box writes the setting")
 
-    PvPScoreDB.stats["Ann-A"] = { w = 8, g = 10, t = 1 }
-    PvPScoreDB.stats["Bob-B"] = { w = 2, g = 10, t = 1 }
+    BattleScoreDB.stats["Ann-A"] = { w = 8, g = 10, t = 1 }
+    BattleScoreDB.stats["Bob-B"] = { w = 2, g = 10, t = 1 }
     ns.Store.Recalc()
     local rows = ns.Browser.Rows("", "all", "final", true)
     check(#rows >= 2 and rows[1].r.final >= rows[#rows].r.final, "browser: rows sorted by score")
@@ -405,7 +405,7 @@ end
 
 -- ---------------------------------------------------------------- healers, padding, empty boards, flood limits
 do
-    local R = dofile("PvPScore/Rating.lua")
+    local R = dofile("BattleScore/Rating.lua")
     local a = join(team(0, 7, 30000, 1000, "d"), team(0, 3, 6000, 54000, "h"))
     local b = join(team(1, 8, 30000, 1000, "e"), team(1, 2, 6000, 40000, "eh"))
     local sc = R.MatchScores({ dur = 900, players = join(a, b) })
@@ -430,10 +430,10 @@ do
     local M, ns = setup()
     local C = ns.Comm
     local before = 0
-    for _ in pairs(PvPScoreDB.log) do before = before + 1 end
+    for _ in pairs(BattleScoreDB.log) do before = before + 1 end
     C.Receive(C.PREFIX, string.rep("x", C.LIMITS.maxBytes + 1), "GUILD", "Spammer-A")
     local refused
-    for _, l in ipairs(PvPScoreDB.log) do if l:find("Spammer%-A") and l:find("too large") then refused = true end end
+    for _, l in ipairs(BattleScoreDB.log) do if l:find("Spammer%-A") and l:find("too large") then refused = true end end
     check(refused, "flood: oversized message refused")
     local ok = true
     for _ = 1, C.LIMITS.senderMsgs do ok = C.Allow("Spammer-B", 10) and ok end
@@ -445,7 +445,7 @@ do
 end
 
 do -- deaths matter little
-    local R = dofile("PvPScore/Rating.lua")
+    local R = dofile("BattleScore/Rating.lua")
     local a = team(0, 10, 30000, 1000, "p")
     a[1].dmg, a[1].kb, a[1].deaths, a[1].obj = 0, 0, 0, 0       -- AFK
     a[2].dmg, a[2].kb, a[2].deaths = 15000, 1, 0                -- safe at the back
@@ -457,17 +457,17 @@ do -- deaths matter little
 end
 
 do -- estimates: browser only
-    local R = dofile("PvPScore/Rating.lua")
+    local R = dofile("BattleScore/Rating.lua")
     local r = R.Recalc({ s = { w = 194, g = 237, t = 1 } }, {}, {}).s
     check(r.est and r.tier == "S" and r.perf > 2300, "estimate: 82% over 237 games estimates tier S")
     local M, ns = setup()
-    PvPScoreDB.stats["Veteran-Player"] = { w = 194, g = 237, t = 1 }
+    BattleScoreDB.stats["Veteran-Player"] = { w = 194, g = 237, t = 1 }
     ns.Store.Recalc()
     local p = ns.Store.Get("Veteran-Player")
     check(not ns.Display.Line(p):find("~") and not ns.Display.Line(p):find("S|r"), "estimate: not in the tooltip line")
     local _, wide = ns.Display.WideLines(p)
     check(not wide:find("Performance"), "estimate: not in the wide tooltip")
-    check(ns.Display.Details(p):find("~%d+ estimated"), "estimate: shown in details (browser, /pvps)")
+    check(ns.Display.Details(p):find("~%d+ estimated"), "estimate: shown in details (browser, /bscore)")
     check(#M.errors == 0, "estimate: no errors")
 end
 
@@ -527,7 +527,7 @@ do -- browser history when the matches are already inside the player's Statistic
             players = join(team(0, 5, 1000 + i * 50, 0, "Ath-"), team(1, 5, 1000, 0, "Foe-")) }
         ns.Store.AddMatch(m, "self")
     end
-    PvPScoreDB.stats["Ath-1"] = { w = 26, g = 34, t = 5000, bg = { ab = { w = 12, g = 12 } } }
+    BattleScoreDB.stats["Ath-1"] = { w = 26, g = 34, t = 5000, bg = { ab = { w = 12, g = 12 } } }
     ns.Store.Recalc()
     local h = ns.Browser.History("Ath-1", 10)
     check(h[2].inStats and h[2].dTeam > 0, "history: a won match inside Statistics shows its + share")
@@ -538,7 +538,7 @@ end
 do -- browser ordering and pages
     local M, ns = setup()
     local B = ns.Browser
-    for i = 1, 250 do PvPScoreDB.stats[string.format("P%03d-X", i)] = { w = i % 10, g = 10, t = 1000 + i } end
+    for i = 1, 250 do BattleScoreDB.stats[string.format("P%03d-X", i)] = { w = i % 10, g = 10, t = 1000 + i } end
     ns.Store.Recalc()
     local rows = B.Rows("", "all") -- default: most recently seen first
     check(rows[1].key == "Me-Surname" and rows[1].me, "browser: you are always on top")
@@ -588,7 +588,7 @@ do -- level brackets: checks scale with the match, not fixed numbers
 end
 
 do -- real board (WSG 10v10, 15 Dec): 115 killing blows vs 95 visible deaths because leavers take their deaths along
-    local R = dofile("PvPScore/Rating.lua")
+    local R = dofile("BattleScore/Rating.lua")
     local a, b = team(0, 10, 30000, 1000, "a"), team(1, 10, 30000, 1000, "b")
     for i, p in ipairs(a) do p.kb, p.deaths = i <= 2 and 6 or 4, i <= 5 and 10 or 9 end   -- 44 KB, 95 deaths
     for i, p in ipairs(b) do p.kb, p.deaths = i <= 5 and 12 or 11, i <= 8 and 5 or 4 end  -- 115 KB, 48 deaths
@@ -604,7 +604,7 @@ do -- a 2-hour AV: players rotated, the board no longer adds up, but with no con
     check(not ns.Rating.Plausible(av, true), "long AV: board doesn't add up (rotation)")
     local ok, why = St.AddMatch(av, "Ann-1")
     check(ok, "long AV: shared match accepted when there is no conflict (" .. tostring(why) .. ")")
-    check(not PvPScoreDB.peers["Ann-1"] or PvPScoreDB.peers["Ann-1"].strikes == 0, "long AV: no strike")
+    check(not BattleScoreDB.peers["Ann-1"] or BattleScoreDB.peers["Ann-1"].strikes == 0, "long AV: no strike")
     -- a conflicting version that does add up wins over the one that doesn't
     local clean = { t = 90020, map = 30, dur = 7200, winner = 0,
         players = join(team(0, 40, 80000, 5000, "Ann-"), team(1, 40, 60000, 5000, "Bob-")) }
@@ -625,15 +625,15 @@ do -- character and inspect window labels
     M.fire("ADDON_LOADED", "Blizzard_InspectUI")
     M.unit("target", { name = "Bob", guid = "Player-1-0002", isPlayer = true })
     UnitFullName = function(u) if u == "target" then return "Bob", "Smith" end return "Me", "Surname" end
-    PvPScoreDB.stats["Bob-Smith"] = { w = 66, g = 100, t = 1 }
+    BattleScoreDB.stats["Bob-Smith"] = { w = 66, g = 100, t = 1 }
     ns.Store.Recalc()
     _G.InspectFrame.unit = "target"
     M.fire("INSPECT_READY", "Player-1-0002")
     local found
-    for _, l in ipairs(PvPScoreDB.log) do if l:find("label target key=Bob%-Smith %-> score") then found = true end end
+    for _, l in ipairs(BattleScoreDB.log) do if l:find("label target key=Bob%-Smith %-> score") then found = true end end
     check(found, "inspect: label filled for the inspected player")
     local created
-    for _, l in ipairs(PvPScoreDB.log) do if l:find("inspect label created") then created = true end end
+    for _, l in ipairs(BattleScoreDB.log) do if l:find("inspect label created") then created = true end end
     check(created, "inspect: label created on the inspect window")
     check(#M.errors == 0, "labels: no errors")
     _G.PaperDollFrame, _G.CharacterModelScene, _G.InspectFrame, _G.InspectPaperDollFrame, _G.InspectModelFrame = nil, nil, nil, nil, nil

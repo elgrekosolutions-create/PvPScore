@@ -11,7 +11,7 @@ end
 
 local function build()
     if not Minimap or ns.MinimapButton then return end
-    local b = CreateFrame("Button", "PvPScoreMinimapButton", Minimap)
+    local b = CreateFrame("Button", "BattleScoreMinimapButton", Minimap)
     b:SetSize(31, 31)
     b:SetFrameStrata("MEDIUM"); b:SetFrameLevel(8)
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")

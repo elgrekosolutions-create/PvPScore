@@ -15,7 +15,7 @@ ns.Store = St
 St.SCHEMA = 2
 St.MAX_MATCHES = 300 -- full match records kept; older ones are folded
 
-local function db() return PvPScoreDB end
+local function db() return BattleScoreDB end
 
 function St.Get(key)
     local d = db()

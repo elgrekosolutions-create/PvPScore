@@ -73,7 +73,7 @@ function Stats.Request(unit, why)
     if not S.Bool(UnitIsPlayer(unit)) or S.Bool(UnitIsUnit(unit, "player")) then return end
     local key = ns.Util.FullName(unit)
     if not key then ns.Log("stats", "%s %s: name unreadable", why, unit); return end
-    local st = PvPScoreDB.stats[key]
+    local st = BattleScoreDB.stats[key]
     if st and st.bg and time() - (st.t or 0) < REFRESH then return end
     local now = GetTime()
     if pending and now - pending.t < TIMEOUT then

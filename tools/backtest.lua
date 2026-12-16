@@ -1,10 +1,10 @@
--- Backtest PvPScore on PvP Stats & History's saved matches, and write the dev seed.
--- Usage (repo root): tools\bin\lua5.1.exe tools\backtest.lua "<path to PvPStatsHistory.lua>" [data\PvPScore\DevSeed.lua]
+-- Backtest BattleScore on PvP Stats & History's saved matches, and write the dev seed.
+-- Usage (repo root): tools\bin\lua5.1.exe tools\backtest.lua "<path to PvPStatsHistory.lua>" [data\BattleScore\DevSeed.lua]
 -- The seed (match records + own Statistics) is appended to Build.lua by deploy.bat: dev installs only.
 local src, out = arg[1], arg[2]
 assert(src, "usage: backtest.lua <PvPStatsHistory.lua> [DevSeed.lua]")
 
-local R = dofile("PvPScore/Rating.lua")
+local R = dofile("BattleScore/Rating.lua")
 dofile(src)
 local db = assert(PvPStatsHistoryDB, "no PvPStatsHistoryDB in " .. src)
 
@@ -13,7 +13,7 @@ local function key(name, surname)
     return (surname and surname ~= "") and (name .. "-" .. surname) or name
 end
 
--- PSH match -> PvPScore match record
+-- PSH match -> BattleScore match record
 local matches = {}
 for _, c in pairs(db.characters or {}) do
     for _, season in pairs(c.seasons or {}) do

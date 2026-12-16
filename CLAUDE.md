@@ -3,7 +3,7 @@
 One repo, many addons. Each addon is a top-level folder `<Addon>/` (only that folder ships).
 Keep this file for shared knowledge; put per-addon notes in `notes/<Addon>.md` and link them here.
 
-Addon notes: [notes/PvPScore.md](notes/PvPScore.md)
+Addon notes: [notes/BattleScore.md](notes/BattleScore.md)
 
 ## Layout
 - `<Addon>/` addon source (`<Addon>.toc`, `Core.lua`, `Build.lua`, `Util/Secret.lua`, `Libs/`).

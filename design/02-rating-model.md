@@ -1,4 +1,4 @@
-# Rating model (PvPScore/Rating.lua, pure Lua)
+# Rating model (BattleScore/Rating.lua, pure Lua)
 
 ```
 final = (win rate + performance) / 2          both 1500 at neutral
@@ -91,7 +91,7 @@ perf  = prior + (real − prior) · conf            the virtual entry fades out 
 ```
 A match always moves performance toward what it shows, so a good match never drops anyone.
 Example: 82% over 237 games (win rate 2649) estimates performance 2419, tier S (final 2534).
-Estimates show only in the player browser and /pvps, in grey with a ~ (e.g. ~2419, ~S); the tooltip leaves them out. The tier letter only appears
+Estimates show only in the player browser and /bscore, in grey with a ~ (e.g. ~2419, ~S); the tooltip leaves them out. The tier letter only appears
 once there is at least one real match.
 
 ## Tags (after 3+ rated matches)
@@ -99,9 +99,9 @@ once there is at least one real match.
 - **Carried**: win rate ≥ performance + 400 and performance < 1500.
 
 ## Display
-Tooltip, one line: `PvPScore: 2319 - 76% - S` (score in the ladder colour; win rate % in the colour of the win rate rating;
+Tooltip, one line: `BattleScore: 2319 - 76% - S` (score in the ladder colour; win rate % in the colour of the win rate rating;
 performance tier in the colour of the performance rating), plus **Underdog** / **Carried** when tagged.
-Tiers: S ≥ 2300, A ≥ 2000, B ≥ 1750, C ≥ 1500, D ≥ 1250, E below. `/pvps` shows the full numbers.
+Tiers: S ≥ 2300, A ≥ 2000, B ≥ 1750, C ≥ 1500, D ≥ 1250, E below. `/bscore` shows the full numbers.
 
 ## Colours
 900 grey · 1200 white · **1500 yellow** · 1750 green · 2000 blue · 2200 purple · **2400 orange** · 2600 red, blended in between.

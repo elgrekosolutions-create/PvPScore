@@ -1,4 +1,4 @@
-# Handover: PvPScore (WoW Forever addon)
+# Handover: BattleScore (WoW Forever addon)
 
 For an agent taking over this project. Read this, then `CLAUDE.md` (workspace + API rules) and
 `design/00-overview.md` (every product decision, numbered). State as of 2026-12-16, release 0.1.0.
@@ -16,40 +16,40 @@ A GearScore-style PvP number on players for **WoW Forever** (modern Retail/Midni
 ## Where things are
 | Path | What |
 |---|---|
-| `PvPScore/` | the addon (only this folder ships). Module per file, `local _, ns = ...` |
-| `PvPScore/Rating.lua` | ALL math, no WoW globals (tests and tools load it directly). Tunables in `R.cfg` |
-| `PvPScore/Store.lua` | SavedVariables schema 2, trust/conflict rules, folding, `St.Recalc` |
-| `PvPScore/Stats.lua` | Statistics reads (own: `GetStatistic`; others: achievement comparison) |
-| `PvPScore/Match.lua` | scoreboard read at `PVP_MATCH_COMPLETE` |
-| `PvPScore/Comm.lua` | sync protocol, flood limits, calm-time job queue |
-| `PvPScore/Display.lua`, `Browser.lua`, `BGFrame.lua`, `Options.lua`, `Minimap.lua`, `Config.lua`, `Slash.lua`, `Log.lua` | UI, options, logging |
-| `tests/PvPScore/run.lua` | 159 offline tests on the mock client (`tools/sim/wowmock.lua`) |
+| `BattleScore/` | the addon (only this folder ships). Module per file, `local _, ns = ...` |
+| `BattleScore/Rating.lua` | ALL math, no WoW globals (tests and tools load it directly). Tunables in `R.cfg` |
+| `BattleScore/Store.lua` | SavedVariables schema 2, trust/conflict rules, folding, `St.Recalc` |
+| `BattleScore/Stats.lua` | Statistics reads (own: `GetStatistic`; others: achievement comparison) |
+| `BattleScore/Match.lua` | scoreboard read at `PVP_MATCH_COMPLETE` |
+| `BattleScore/Comm.lua` | sync protocol, flood limits, calm-time job queue |
+| `BattleScore/Display.lua`, `Browser.lua`, `BGFrame.lua`, `Options.lua`, `Minimap.lua`, `Config.lua`, `Slash.lua`, `Log.lua` | UI, options, logging |
+| `tests/BattleScore/run.lua` | 159 offline tests on the mock client (`tools/sim/wowmock.lua`) |
 | `design/` | 00 overview/decisions, 01 data sources, 02 rating model, 03 architecture, 04 sharing/trust, 05 roadmap, todo |
 | `design/scenarios-output.txt` | sample outputs; regenerate with `tools\bin\lua5.1.exe tools\scenarios.lua` |
-| `tools/backtest.lua` | replays the user's PvP Stats & History data; writes `data/PvPScore/DevSeed.lua` |
+| `tools/backtest.lua` | replays the user's PvP Stats & History data; writes `data/BattleScore/DevSeed.lua` |
 | `tools/log.lua` | prints the in-game log from the account SavedVariables |
-| `changelogs/PvPScore.md`, `releases/PvPScore/0.1.0/` | release notes, released zip (never overwrite) |
+| `changelogs/BattleScore.md`, `releases/BattleScore/0.1.0/` | release notes, released zip (never overwrite) |
 
 ## How to work (the user expects this every time)
-1. Change code, then **`test.bat PvPScore deploy`** (syntax, luacheck, tests, then copy into the game).
-   Run batch files from bash as `cmd.exe //c "e:\\projects\\PvPScore\\test.bat PvPScore deploy"`.
+1. Change code, then **`test.bat BattleScore deploy`** (syntax, luacheck, tests, then copy into the game).
+   Run batch files from bash as `cmd.exe //c "e:\\projects\\BattleScore\\test.bat BattleScore deploy"`.
 2. The user types `/reload` in game and reports back, often with screenshots.
 3. Add a test for every rule change; update `design/` (append a numbered row to `design/00-overview.md`,
    and the formula/table in `02-rating-model.md` or `04-sharing-and-trust.md`).
 4. Commit with a short message (end with the co-author line), and push (`origin` = private GitHub repo
-   `elgrekosolutions-create/PvPScore`, branch `master`).
+   `elgrekosolutions-create/BattleScore`, branch `master`).
 5. Rating changes: re-run `tools/scenarios.lua > design/scenarios-output.txt` and the backtest (below).
 
 Debugging in game: dev deploys log everything. Ask the user to `/reload` (that writes SavedVariables), then
 `tools\bin\lua5.1.exe tools\log.lua 200 [category]` (categories: error, load, tooltip, stats, match, comm, store, ui).
-Raw data: `E:\World of Warcraft\_forever_\WTF\Account\<account>\SavedVariables\PvPScore.lua` (PvPScoreDB).
+Raw data: `E:\World of Warcraft\_forever_\WTF\Account\<account>\SavedVariables\BattleScore.lua` (BattleScoreDB).
 
 Backtest / dev seed:
-`tools\bin\lua5.1.exe tools\backtest.lua "E:/World of Warcraft/_forever_/WTF/Account/<account>/SavedVariables/PvPStatsHistory.lua" data/PvPScore/DevSeed.lua`
+`tools\bin\lua5.1.exe tools\backtest.lua "E:/World of Warcraft/_forever_/WTF/Account/<account>/SavedVariables/PvPStatsHistory.lua" data/BattleScore/DevSeed.lua`
 `deploy.bat` appends that seed to the installed Build.lua (dev only; `release.bat` never includes it).
 
-Release: bump `## Version:` in the .toc, add a `## <version>` section to `changelogs/PvPScore.md`,
-`release.bat PvPScore`, commit, `git tag PvPScore-v<version>`, push with tags.
+Release: bump `## Version:` in the .toc, add a `## <version>` section to `changelogs/BattleScore.md`,
+`release.bat BattleScore`, commit, `git tag BattleScore-v<version>`, push with tags.
 
 ## Rules that bit us (keep them)
 - **Secret values**: route every possibly-secret API read through `ns.Secret` (`S.Num`, `S.Str`, `S.Bool`, `S.Call`).
@@ -76,7 +76,7 @@ Release: bump `## Version:` in the .toc, add a `## <version>` section to `change
 - Confirm in game: BG-box sync via INSTANCE_CHAT after a match; have/want/match between two users.
 - Per-row scores on the Blizzard scoreboard (needs `/fstack` output of a scoreboard row).
 - AV objective column names (not recorded yet; classification is by name so it should work).
-- `/pvps trust` view for strikes/blocked peers/disputes; whether single-source shared matches get half weight.
+- `/bscore trust` view for strikes/blocked peers/disputes; whether single-source shared matches get half weight.
 - Before going public: ask the Forever team about reading other players' Statistics (achievement comparison is
   a public API, but Forever hides the Compare button); strip real player names from `design/` docs.
 - Not done: GitHub release page, CurseForge/Wago upload.

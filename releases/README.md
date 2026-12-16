@@ -1,10 +1,10 @@
 # Releases
 
-One folder per released version, created by `release.bat PvPScore`:
+One folder per released version, created by `release.bat BattleScore`:
 
 ```
-releases/PvPScore/<version>/
-  PvPScore-<version>.zip   <- upload to CurseForge / Wago (top-level folder: PvPScore/)
+releases/BattleScore/<version>/
+  BattleScore-<version>.zip   <- upload to CurseForge / Wago (top-level folder: BattleScore/)
   CHANGELOG.md             <- paste into the CurseForge "changelog" field
   manifest.txt             <- version, build id, git commit, file list
 ```

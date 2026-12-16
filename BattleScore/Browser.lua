@@ -1,4 +1,4 @@
--- Browser: every player PvPScore knows. Search, filter, sortable columns (Blizzard ScrollBox),
+-- Browser: every player BattleScore knows. Search, filter, sortable columns (Blizzard ScrollBox),
 -- details of the selected player with their recent matches. Built from WhatTheDamage's Explorer.
 -- Reads stored data only (no secret values), so it is safe in and out of combat.
 local _, ns = ...
@@ -29,7 +29,7 @@ local TIER_ORDER = { S = 6, A = 5, B = 4, C = 3, D = 2, E = 1 }
 
 local function myPlayers()
     local set = {}
-    for _, m in pairs(PvPScoreDB.matches) do
+    for _, m in pairs(BattleScoreDB.matches) do
         if m.src == "self" or m.src == "psh" then for _, p in ipairs(m.players) do set[p.key] = true end end
     end
     return set
@@ -39,7 +39,7 @@ end
 function B.Rows(search, filter, sortCol, desc)
     local rows, mine = {}, filter == "mine" and myPlayers() or nil
     local q = search and search ~= "" and search:lower() or nil
-    for key, r in pairs(PvPScoreDB.players) do
+    for key, r in pairs(BattleScoreDB.players) do
         local keep = ns.Display.HasData(r)
         if keep and q and not key:lower():find(q, 1, true) then keep = false end
         if keep and filter == "stats" and not r.verified then keep = false end
@@ -88,7 +88,7 @@ end
 -- { t, name, won, def, src, dTeam, dPerf, inStats } (dTeam = win rate rating change, dPerf = performance change).
 -- Replays only the matches this player was in (other matches never change their rating), so it is cheap.
 function B.History(key, max)
-    local d = PvPScoreDB
+    local d = BattleScoreDB
     local list = {}
     for _, m in pairs(d.matches) do
         if not m.disputed then
@@ -150,7 +150,7 @@ end
 
 function B:Build()
     if self.frame then return self.frame end
-    local f = CreateFrame("Frame", "PvPScoreBrowser", UIParent, "BasicFrameTemplateWithInset")
+    local f = CreateFrame("Frame", "BattleScoreBrowser", UIParent, "BasicFrameTemplateWithInset")
     f:SetSize(860, 540)
     f:SetFrameStrata("DIALOG")
     f:SetToplevel(true)

@@ -1,7 +1,7 @@
--- Log: ring buffer in PvPScoreDB.log (read it from the SavedVariables file after /reload), echoed to chat
+-- Log: ring buffer in BattleScoreDB.log (read it from the SavedVariables file after /reload), echoed to chat
 -- on dev installs. Every argument goes through ns.Secret.Describe, so logging can never trip on a secret value.
 --   ns.Log(cat, fmt, ...)    categories: error, load, tooltip, stats, match, comm, store, ui
---   /pvps log [n]            last n lines in chat     /pvps debug on|off|<category>   chat echo
+--   /bscore log [n]            last n lines in chat     /bscore debug on|off|<category>   chat echo
 local _, ns = ...
 
 local MAX_DEV, MAX = 1500, 200
@@ -15,7 +15,7 @@ local function describe(v)
 end
 
 local function store(line)
-    local db = PvPScoreDB
+    local db = BattleScoreDB
     local log = db and db.log
     if not log then buffer[#buffer + 1] = line; return end
     log[#log + 1] = line
@@ -50,12 +50,12 @@ end
 
 ns:On("ADDON_LOADED", function(name)
     if name ~= ns.name then return end
-    PvPScoreDB = PvPScoreDB or {}
-    PvPScoreDB.log = PvPScoreDB.log or {}
+    BattleScoreDB = BattleScoreDB or {}
+    BattleScoreDB.log = BattleScoreDB.log or {}
     for _, line in ipairs(buffer) do store(line) end
     buffer = {}
     if ns.devInstall then
-        local saved = PvPScoreDB.logEcho
+        local saved = BattleScoreDB.logEcho
         if saved then for k, v in pairs(saved) do echo[k] = v end
         else echo.error, echo.load, echo.stats, echo.match, echo.comm, echo.tooltip = true, true, true, true, true, true end
     end

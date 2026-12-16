@@ -1,4 +1,4 @@
--- Rating: all PvPScore math. No WoW globals, so tests and tools/*.lua can load it too.
+-- Rating: all BattleScore math. No WoW globals, so tests and tools/*.lua can load it too.
 --
 -- Two ratings, both 1500 at neutral, final = (win rate + performance) / 2.
 --   Win rate:    from battlegrounds won / played (Statistics + shared BGs since). 66% over 100 games = 2400.

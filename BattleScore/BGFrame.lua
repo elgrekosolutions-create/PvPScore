@@ -1,4 +1,4 @@
--- BGFrame: PvPScore on the battleground UI. A small movable panel while you're in a battleground:
+-- BGFrame: BattleScore on the battleground UI. A small movable panel while you're in a battleground:
 -- each team's average score (players we know), how many are known, and the best known players.
 -- Names on the scoreboard are readable during the match; every read still goes through ns.Secret.
 local _, ns = ...
@@ -61,7 +61,7 @@ end
 local frame, ticker
 local function build()
     if frame then return frame end
-    frame = CreateFrame("Frame", "PvPScoreBGFrame", UIParent, "BackdropTemplate")
+    frame = CreateFrame("Frame", "BattleScoreBGFrame", UIParent, "BackdropTemplate")
     frame:SetSize(300, 70)
     frame:SetFrameStrata("MEDIUM")
     if frame.SetBackdrop then

@@ -1,4 +1,4 @@
--- Config: user options in PvPScoreDB.profile (ns.db). Display and sharing only: nothing here changes the rating.
+-- Config: user options in BattleScoreDB.profile (ns.db). Display and sharing only: nothing here changes the rating.
 --   ns.Config:Get({"tooltip","mode"}) / ns.Config:Set(path, value) -> fires ID_CONFIG_CHANGED(path)
 local _, ns = ...
 
@@ -36,11 +36,11 @@ end
 
 ns:On("ID_LOADED", function()
     ns.Util.Merge(ns.db, C.DEFAULTS)
-    -- v0.1 kept one sharing switch at PvPScoreDB.share; "off" turns every sync box off
-    if PvPScoreDB.share == false then
+    -- v0.1 kept one sharing switch at BattleScoreDB.share; "off" turns every sync box off
+    if BattleScoreDB.share == false then
         for k in pairs(ns.db.sync) do ns.db.sync[k] = false end
     end
-    PvPScoreDB.share = nil
+    BattleScoreDB.share = nil
     ns.Rating.SetScheme(ns.db.colors.scheme)
 end)
 

@@ -1,4 +1,4 @@
--- Options: /pvps options, the minimap button, or Game Menu > Options > AddOns > PvPScore (AceConfig-3.0).
+-- Options: /bscore options, the minimap button, or Game Menu > Options > AddOns > BattleScore (AceConfig-3.0).
 -- Display and sharing only: there is deliberately nothing here that changes how scores are calculated.
 -- The option table is plain data (tested offline without the Ace UI libraries).
 local _, ns = ...
@@ -6,7 +6,7 @@ local R = ns.Rating
 
 local Options = {}
 ns.Options = Options
-Options.APP = "PvPScore"
+Options.APP = "BattleScore"
 
 local order = 0
 local function o() order = order + 1; return order end
@@ -37,7 +37,7 @@ local function preview()
         local a, b = ns.Display.WideLines(r)
         return "Preview:\n" .. a .. "\n" .. b
     end
-    return "Preview:\nPvPScore: " .. ns.Display.Line(r)
+    return "Preview:\nBattleScore: " .. ns.Display.Line(r)
 end
 
 local function ladder()
@@ -50,7 +50,7 @@ function Options:Table()
     order = 0
     local sync = {
         type = "group", name = "Auto sync", order = 2, args = {
-            intro = note("Share battleground results with other PvPScore users so everyone's scores are rebuilt from more "
+            intro = note("Share battleground results with other BattleScore users so everyone's scores are rebuilt from more "
                 .. "matches. A box only syncs when |cffffd100both of you|r tick it, and only with people who really are "
                 .. "in that group. Nothing is sent in combat or during a battleground (except the battleground box, "
                 .. "right after the match ends)."),
@@ -65,7 +65,7 @@ function Options:Table()
     local general = {
         type = "group", name = "General", order = 1, args = {
             ht = header("Tooltip"),
-            tip = check("Show PvPScore on player tooltips", { "tooltip", "enabled" }),
+            tip = check("Show BattleScore on player tooltips", { "tooltip", "enabled" }),
             mode = select_("Style", { "tooltip", "mode" },
                 { short = "Short: score - win % - tier", wide = "Wide: score, then win rate and performance" }),
             prev = { type = "description", order = o(), fontSize = "medium", name = function() return preview() end },
@@ -92,8 +92,8 @@ function Options:Table()
             dev.args[cat] = { type = "toggle", name = "Echo " .. cat, order = o(), width = 0.9,
                 get = function() return ns.LogEchoing(cat) and true or false end,
                 set = function(_, v)
-                    PvPScoreDB.logEcho = PvPScoreDB.logEcho or {}
-                    PvPScoreDB.logEcho[cat] = v or nil
+                    BattleScoreDB.logEcho = BattleScoreDB.logEcho or {}
+                    BattleScoreDB.logEcho[cat] = v or nil
                     ns.LogEcho(cat, v)
                 end }
         end
@@ -107,15 +107,15 @@ end
 local function solidBackground(widget)
     local f = widget and widget.frame
     if not f then return end
-    if not f.PvPScoreBg then
+    if not f.BattleScoreBg then
         local bg = f:CreateTexture(nil, "BACKGROUND", nil, -8)
         bg:SetPoint("TOPLEFT", 8, -8)
         bg:SetPoint("BOTTOMRIGHT", -8, 8)
         bg:SetColorTexture(0.06, 0.06, 0.08, 1)
-        f.PvPScoreBg = bg
+        f.BattleScoreBg = bg
         f:HookScript("OnHide", function() bg:Hide() end)
     end
-    f.PvPScoreBg:Show()
+    f.BattleScoreBg:Show()
 end
 
 function Options:Open()
