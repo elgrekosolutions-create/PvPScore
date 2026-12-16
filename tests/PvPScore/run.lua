@@ -499,5 +499,20 @@ do -- sync never runs in or right after combat, and is spaced out
     check(C.Pending() == C.MAX_JOBS, "calm: queue capped")
     check(#M.errors == 0, "calm: no errors")
 end
+
+do -- browser history when the matches are already inside the player's Statistics
+    local M, ns = setup()
+    for i = 1, 2 do
+        local m = { t = 1000 * i, map = 529, dur = 900, winner = i == 1 and 0 or 1,
+            players = join(team(0, 5, 1000 + i * 50, 0, "Ath-"), team(1, 5, 1000, 0, "Foe-")) }
+        ns.Store.AddMatch(m, "self")
+    end
+    PvPScoreDB.stats["Ath-1"] = { w = 26, g = 34, t = 5000, bg = { ab = { w = 12, g = 12 } } }
+    ns.Store.Recalc()
+    local h = ns.Browser.History("Ath-1", 10)
+    check(h[2].inStats and h[2].dTeam > 0, "history: a won match inside Statistics shows its + share")
+    check(h[1].inStats and h[1].dTeam < 0, "history: a lost match inside Statistics shows its - share")
+    check(#M.errors == 0, "history (stats): no errors")
+end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

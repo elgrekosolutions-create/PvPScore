@@ -85,11 +85,20 @@ function B.History(key, max)
         sofar[#sofar + 1] = e.m
         local now = R.Recalc(stats, sums, sofar)[key] or prev
         local st = d.stats[key]
+        local inStats = st and (e.m.t or 0) <= (st.t or 0) and (e.m.winner == 0 or e.m.winner == 1)
+        local dTeam = now.team - prev.team
+        if inStats then
+            -- already counted in their Statistics: show what this game contributes there (with vs without it)
+            local _, _, ww, wg = R.StatsTotals(st)
+            local f = R.BGWeight(e.m.map)
+            local won = e.m.winner == e.p.team
+            if wg - f > 0 then dTeam = R.TeamRating(ww, wg) - R.TeamRating(ww - (won and f or 0), wg - f) end
+        end
         out[#out + 1] = {
             t = e.m.t or 0, name = e.m.name or tostring(e.m.map), won = e.m.winner and (e.m.winner == e.p.team),
             def = R.IsDefender(e.p, e.m.map), src = e.m.src,
-            dTeam = now.team - prev.team, dPerf = now.perf - prev.perf,
-            inStats = st and (e.m.t or 0) <= (st.t or 0) or nil, -- already part of their Statistics
+            dTeam = dTeam, dPerf = now.perf - prev.perf,
+            inStats = inStats or nil, -- already part of their Statistics (dTeam = its share there)
         }
         prev = now
     end
@@ -237,7 +246,7 @@ function B:Select(data)
     if not data then return end
     local lines = { string.format("|cffffd100%s|r  %s", data.key, ns.Display.Line(data.r) or ""), ns.Display.Details(data.r), "" }
     for _, h in ipairs(B.History(data.key, 8)) do
-        local wr = h.inStats and "|cff888888in Statistics|r" or delta(h.dTeam)
+        local wr = delta(h.dTeam)
         lines[#lines + 1] = string.format("%s  %-18s %s   win rate %s   performance %s%s%s", date("%d %b %H:%M", h.t), h.name,
             h.won == nil and "?" or (h.won and "|cff33ff66won|r" or "|cffff5544lost|r"), wr, delta(h.dPerf),
             h.def and "  defender" or "",
