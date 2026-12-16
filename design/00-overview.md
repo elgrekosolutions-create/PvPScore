@@ -45,3 +45,4 @@ Shown in the tooltip (and the character and inspect windows), coloured like Gear
 | 24 | Empty or one-sided boards (a team left) weigh by balance; under 3 players on a side = not rated. Match score clamped ±1.5. |
 | 25 | Shared messages have size and rate limits like WhatTheDamage (see 04). |
 | 26 | No performance data: a virtual entry 40% of the way from 1500 toward the win rate rating; it fades out over the first 10 matches, and a match always moves performance toward what it shows. |
+| 27 | Deaths matter little (8%, and dying less than average earns at most +0.5 before weighting): being AFK or never taking risks must not pay. |

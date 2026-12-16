@@ -41,8 +41,8 @@ H    = healing / pool × own team size                              1.0 = healed
 out  = DK + H                                                      hybrids get both; no healer anywhere = H is small for all
 obj = Σ count × weight(category, BG)                      see the table below
 
-score = ( 0.70 · log2(out)
-        + 0.20 · log2((mean deaths + 1) / (deaths + 1))
+score = ( 0.82 · log2(out)
+        + 0.08 · log2((mean deaths + 1) / (deaths + 1))   [capped at +0.5: few deaths earn little]
         + 0.10 · log2((obj + 1) / (mean obj + 1))   [only if the BG has objectives] ) / Σweights
         + 0.05 if defender
 each log2 term is clipped to ±2; the match score is clamped to ±1.5

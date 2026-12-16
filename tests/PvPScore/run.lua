@@ -423,5 +423,17 @@ do
     check(C.Allow("Other-C", 10), "flood: other senders unaffected")
     check(#M.errors == 0, "flood: no errors")
 end
+
+do -- deaths matter little
+    local R = dofile("PvPScore/Rating.lua")
+    local a = team(0, 10, 30000, 1000, "p")
+    a[1].dmg, a[1].kb, a[1].deaths, a[1].obj = 0, 0, 0, 0       -- AFK
+    a[2].dmg, a[2].kb, a[2].deaths = 15000, 1, 0                -- safe at the back
+    a[3].dmg, a[3].kb, a[3].deaths = 45000, 5, 9                -- aggressive
+    local sc = R.MatchScores({ dur = 900, players = join(a, team(1, 10, 30000, 1000, "e")) })
+    check(sc.p1.s < -1, "deaths: AFK with 0 deaths still scores very low")
+    check(sc.p3.s > sc.p2.s and sc.p2.s < 0, "deaths: aggressive play beats hiding")
+    check(sc.p2.deaths <= R.cfg.deathBonusCap, "deaths: bonus for few deaths is capped")
+end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

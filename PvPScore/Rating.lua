@@ -26,7 +26,8 @@ R.cfg = {
     -- performance: 1500 + span * tanh(avg / soft) * min(1, matches / fullMatches)
     perfSpan = 1300, perfSoft = 1.2, perfFullMatches = 10, window = 10, decay = 0.9,
     -- match score weights (each term is a log2 ratio clipped to +-2)
-    wOutput = 0.70, wDeaths = 0.20, wObj = 0.10,
+    wOutput = 0.82, wDeaths = 0.08, wObj = 0.10, -- deaths matter little: being AFK or never taking risks mustn't pay
+    deathBonusCap = 0.5, -- dying less than average gives at most this (before weighting); dying a lot still costs up to -2
     dmgPart = 0.55, kbPart = 0.45, -- damage side of the output: damage share and killing-blow share
     healFloor = 0.5,   -- healing pool is at least half our own team's damage (enemy left = no division blow-up)
     minTeam = 3,       -- a side with fewer players than this: the match is not rated
@@ -164,7 +165,7 @@ function R.MatchScores(match)
             local H = pool > 0 and (p.heal or 0) / pool * nt or 0
             local out = DK + H
             local tOut = clamp(log2(math.max(out, 0.05)), -2, 2)
-            local tD = clamp(log2((mD + 1) / ((p.deaths or 0) + 1)), -2, 2)
+            local tD = clamp(log2((mD + 1) / ((p.deaths or 0) + 1)), -2, c.deathBonusCap)
             local s, wsum = c.wOutput * tOut + c.wDeaths * tD, c.wOutput + c.wDeaths
             local tObj
             if mObj > 0 then

@@ -196,3 +196,12 @@ do
     print(string.format("  win rate: one more win at 10 games %+.0f, at 100 games %+.0f", R.TeamRating(6, 11) - R.TeamRating(5, 10),
         R.TeamRating(51, 101) - R.TeamRating(50, 100)))
 end
+
+do
+    local a = team(0, 10, 30000, 1000, "p")
+    set(a, "p1", { dmg = 0, kb = 0, deaths = 0, obj = 0 })    -- AFK
+    set(a, "p2", { dmg = 15000, kb = 1, deaths = 0 })         -- plays safe at the back
+    set(a, "p3", { dmg = 45000, kb = 5, deaths = 9 })         -- aggressive, dies a lot
+    show("Deaths matter little: AFK (p1), safe at the back (p2), aggressive with 9 deaths (p3)", join(a, team(1, 10, 30000, 1000, "e")),
+        900, { "p1", "p2", "p3", "p4" })
+end
