@@ -590,8 +590,8 @@ end
 do -- real board (WSG 10v10, 15 Dec): 115 killing blows vs 95 visible deaths because leavers take their deaths along
     local R = dofile("PvPScore/Rating.lua")
     local a, b = team(0, 10, 30000, 1000, "a"), team(1, 10, 30000, 1000, "b")
-    for i, p in ipairs(a) do p.kb, p.deaths = i <= 2 and 6 or 4, i <= 8 and 5 or 4 end    -- 42 KB, 48 deaths
-    for i, p in ipairs(b) do p.kb, p.deaths = i <= 5 and 12 or 11, i <= 5 and 10 or 9 end -- 115 KB, 95 deaths
+    for i, p in ipairs(a) do p.kb, p.deaths = i <= 2 and 6 or 4, i <= 5 and 10 or 9 end   -- 44 KB, 95 deaths
+    for i, p in ipairs(b) do p.kb, p.deaths = i <= 5 and 12 or 11, i <= 8 and 5 or 4 end  -- 115 KB, 48 deaths
     check(R.Plausible({ dur = 1200, players = join(a, b) }), "plausible: real board with leavers (115 KB vs 95 deaths)")
 end
 print(string.format("%d passed, %d failed", passed, failures))
