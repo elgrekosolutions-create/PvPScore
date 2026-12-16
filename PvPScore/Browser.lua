@@ -63,23 +63,47 @@ function B.Rows(search, filter, sortCol, desc)
     return rows
 end
 
---- The player's stored matches, newest first: { t, name, won, score, def }
+--- The player's stored matches, newest first, with how each one moved their ratings:
+-- { t, name, won, def, src, dTeam, dPerf, inStats } (dTeam = win rate rating change, dPerf = performance change).
+-- Replays only the matches this player was in (other matches never change their rating), so it is cheap.
 function B.History(key, max)
-    local out = {}
-    for _, m in pairs(PvPScoreDB.matches) do
-        for _, p in ipairs(m.players) do
-            if p.key == key then
-                local sc = R.MatchScores(m)[key]
-                out[#out + 1] = { t = m.t or 0, name = m.name or tostring(m.map), won = m.winner and (m.winner == p.team),
-                    score = sc and sc.s, def = sc and sc.def, src = m.src, disputed = m.disputed }
-                break
+    local d = PvPScoreDB
+    local list = {}
+    for _, m in pairs(d.matches) do
+        if not m.disputed then
+            for _, p in ipairs(m.players) do
+                if p.key == key then list[#list + 1] = { m = m, p = p }; break end
             end
         end
     end
-    table.sort(out, function(a, b) return a.t > b.t end)
-    while #out > (max or 10) do table.remove(out) end
-    return out
+    table.sort(list, function(a, b) return (a.m.t or 0) < (b.m.t or 0) end)
+    local stats = { [key] = d.stats[key] }
+    local sums = { [key] = d.summaries[key] }
+    local prev = R.Recalc(stats, sums, {})[key] or { team = R.BASE, perf = R.BASE }
+    local out, sofar = {}, {}
+    for _, e in ipairs(list) do
+        sofar[#sofar + 1] = e.m
+        local now = R.Recalc(stats, sums, sofar)[key] or prev
+        local st = d.stats[key]
+        out[#out + 1] = {
+            t = e.m.t or 0, name = e.m.name or tostring(e.m.map), won = e.m.winner and (e.m.winner == e.p.team),
+            def = R.IsDefender(e.p, e.m.map), src = e.m.src,
+            dTeam = now.team - prev.team, dPerf = now.perf - prev.perf,
+            inStats = st and (e.m.t or 0) <= (st.t or 0) or nil, -- already part of their Statistics
+        }
+        prev = now
+    end
+    local newest = {}
+    for i = #out, math.max(1, #out - (max or 10) + 1), -1 do newest[#newest + 1] = out[i] end
+    return newest
 end
+
+local function delta(v)
+    local n = v >= 0 and math.floor(v + 0.5) or -math.floor(-v + 0.5)
+    if n == 0 then return "|cffaaaaaa±0|r" end
+    return string.format("|cff%s%+d|r", n > 0 and "33ff66" or "ff5544", n)
+end
+B.Delta = delta
 
 local function ago(t)
     if not t then return "" end
@@ -213,9 +237,10 @@ function B:Select(data)
     if not data then return end
     local lines = { string.format("|cffffd100%s|r  %s", data.key, ns.Display.Line(data.r) or ""), ns.Display.Details(data.r), "" }
     for _, h in ipairs(B.History(data.key, 8)) do
-        lines[#lines + 1] = string.format("%s  %-18s %s  score %s%s%s", date("%d %b %H:%M", h.t), h.name,
-            h.won == nil and "?" or (h.won and "|cff33ff66won|r" or "|cffff5544lost|r"),
-            h.score and string.format("%+.2f", h.score) or "-", h.def and "  defender" or "",
+        local wr = h.inStats and "|cff888888in Statistics|r" or delta(h.dTeam)
+        lines[#lines + 1] = string.format("%s  %-18s %s   win rate %s   performance %s%s%s", date("%d %b %H:%M", h.t), h.name,
+            h.won == nil and "?" or (h.won and "|cff33ff66won|r" or "|cffff5544lost|r"), wr, delta(h.dPerf),
+            h.def and "  defender" or "",
             (h.src ~= "self" and h.src ~= "psh") and ("  |cff888888from " .. tostring(h.src) .. "|r") or "")
     end
     self.detail:SetText(table.concat(lines, "\n"))

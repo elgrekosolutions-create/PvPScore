@@ -450,5 +450,29 @@ do -- estimates: browser only
     check(ns.Display.Details(p):find("~%d+ estimated"), "estimate: shown in details (browser, /pvps)")
     check(#M.errors == 0, "estimate: no errors")
 end
+
+do -- browser history: per-match rating changes
+    local M, ns = setup()
+    for i = 1, 3 do
+        local m = { t = 1000 * i, map = 529, dur = 900, winner = i == 2 and 1 or 0,
+            players = join(team(0, 5, 1000, 0, "Hero-"), team(1, 5, 1000, 0, "Foe-")) }
+        m.players[1].dmg, m.players[1].kb = 4000 + i * 100, 6
+        ns.Store.AddMatch(m, "self")
+    end
+    ns.Store.Recalc()
+    local h = ns.Browser.History("Hero-1", 10)
+    check(#h == 3 and h[1].t == 3000, "history: newest first")
+    check(h[3].dTeam > 0 and h[2].dTeam < 0, "history: a win raises the win rate rating, a loss lowers it")
+    check(h[3].dPerf > 0, "history: a strong match raises performance")
+    local r = ns.Store.Get("Hero-1")
+    local sumT, sumP = 0, 0
+    for _, e in ipairs(h) do sumT, sumP = sumT + e.dTeam, sumP + e.dPerf end
+    check(near(1500 + sumT, r.team, 0.01), "history: win rate changes add up to the current rating")
+    local prior = ns.Rating.PerfPrior(1500, 0)
+    check(near(prior + sumP, r.perf, 0.01), "history: performance changes add up to the current rating")
+    check(ns.Browser.Delta(12.4):find("%+12") and ns.Browser.Delta(-3.6):find("%-4") and ns.Browser.Delta(0.2):find("±0"),
+        "history: +/- formatting")
+    check(#M.errors == 0, "history: no errors")
+end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end
