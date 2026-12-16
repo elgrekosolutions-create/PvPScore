@@ -175,7 +175,7 @@ function Frame:GetHeight() return self._h end
 function Frame:SetWidth(w) self._w = w end
 function Frame:SetSize(w, h) self._w, self._h = w, h end
 function Frame:Show() self._shown = true; if self._scripts.OnShow then self._scripts.OnShow(self) end end
-function Frame:Hide() self._shown = false end
+function Frame:Hide() local was = self._shown; self._shown = false; if was and self._scripts.OnHide then self._scripts.OnHide(self) end end
 function Frame:SetShown(v) if v then self:Show() else self:Hide() end end
 function Frame:IsShown() return self._shown end
 -- shown AND every parent shown (a hidden container hides its children without changing IsShown)
@@ -255,6 +255,11 @@ function Frame:SetMinMaxValues(lo, hi) self._min, self._max = lo, hi end -- secr
 function Frame:SetValue(v) self._value = v end                             -- secrets allowed
 
 function CreateFrame(kind, name, parent, template) return newFrame(kind, name, parent, template) end
+-- scroll lists: just enough for windows to build (rows are not drawn)
+local NoOp = setmetatable({}, { __index = function() return function() end end })
+function CreateScrollBoxListLinearView() return NoOp end
+ScrollUtil = { InitScrollBoxListWithScrollBar = function() end }
+function CreateDataProvider(t) return { items = t } end
 
 UIParent = newFrame("Frame", "UIParent")
 Minimap = newFrame("Frame", "Minimap", UIParent); Minimap:SetSize(140, 140)

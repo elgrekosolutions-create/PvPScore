@@ -1,5 +1,7 @@
 -- Scanner: when switched on, reads the Statistics of players around you (nameplates, party, raid), one per second,
--- out of combat, and lists the ones at or above a minimum score in a window with Whisper / Invite buttons.
+-- out of combat, and lists the ones at or above a minimum score in a window with Whisper / Invite / Inspect buttons
+-- and Blizzard's player menu on right-click. Closing the window stops the scan; minimizing keeps it scanning and
+-- brings the window back when a new player at or above the minimum is found.
 -- Display only: it uses the same Statistics read as hovering a player and changes nothing in the rating.
 local _, ns = ...
 local S = ns.Secret
@@ -12,7 +14,8 @@ Scan.RETRY = 60       -- don't ask for the same player again within this (out of
 Scan.FRESH = 6 * 3600 -- Statistics younger than this are not read again (same as Stats)
 
 local plates = {}   -- nameplate tokens currently shown
-Scan.seen = {}      -- key -> { t = time(), class } players seen nearby this session
+Scan.seen = {}      -- key -> { t = time(), class, unit } players seen nearby this session
+Scan.notified = {}  -- key -> true: already listed while the window was visible (or before minimizing)
 local tried = {}    -- key -> GetTime() of our last request
 
 ns:On("NAME_PLATE_UNIT_ADDED", function(unit) plates[unit] = true end)
@@ -44,7 +47,9 @@ function Scan.Step()
             local key = ns.Util.FullName(u)
             if key then
                 local _, class = UnitClass(u)
-                Scan.seen[key] = { t = time(), class = S.Str(class) }
+                local s = Scan.seen[key]
+                if not s then s = {}; Scan.seen[key] = s end
+                s.t, s.class, s.unit = time(), S.Str(class), u
                 if not ask and not fresh(key) and now - (tried[key] or -1e9) >= Scan.RETRY then
                     ask, askUnit = key, u
                 end
@@ -87,12 +92,62 @@ local function update()
 end
 ns:On("ID_LOADED", update)
 ns:On("ID_CONFIG_CHANGED", function(path) if path[1] == "scan" then update() end end)
-ns:On("ID_UPDATED", function() if Scan.frame and Scan.frame:IsShown() then Scan:Refresh() end end)
+--- New players at or above the minimum since the window was last seen. Marks them as notified.
+function Scan.NewFinds()
+    local new = {}
+    for _, p in ipairs(Scan.Found()) do
+        if not Scan.notified[p.key] then Scan.notified[p.key] = true; new[#new + 1] = p end
+    end
+    return new
+end
+
+ns:On("ID_UPDATED", function()
+    if Scan.frame and Scan.frame:IsShown() then Scan:Refresh(); return end
+    if Scan.minimized and ns.db.scan.on and #Scan.NewFinds() > 0 then
+        Scan.minimized = false
+        Scan:Build():Show()
+        if PlaySound and SOUNDKIT and SOUNDKIT.READY_CHECK then PlaySound(SOUNDKIT.READY_CHECK) end
+    end
+end)
+
+--- The unit token a seen player is still reachable by (nameplate / party), or nil.
+function Scan.UnitOf(key)
+    local s = Scan.seen[key]
+    if s and s.unit and UnitExists(s.unit) and ns.Util.FullName(s.unit) == key then return s.unit end
+    for _, u in ipairs(units()) do
+        if UnitExists(u) and ns.Util.FullName(u) == key then return u end
+    end
+end
 
 ---------------------------------------------------------------- actions
 function Scan.Whisper(key)
     if ChatFrameUtil and ChatFrameUtil.SendTell then ChatFrameUtil.SendTell(key)
     elseif ChatFrame_SendTell then ChatFrame_SendTell(key) end
+end
+
+function Scan.Inspect(key)
+    local u = Scan.UnitOf(key)
+    if u and InspectUnit and (not CanInspect or S.Bool(CanInspect(u))) then
+        InspectUnit(u)
+    else
+        print("|cffffd100BattleScore|r " .. key .. " is not close enough to inspect.")
+    end
+end
+
+--- Blizzard's player right-click menu (whisper, invite, add friend, report, ...).
+function Scan.Menu(owner, key)
+    local name, server = key:match("^([^-]+)-(.+)$")
+    local ctx = { name = name or key, server = server, unit = Scan.UnitOf(key) }
+    if UnitPopup_OpenMenu then
+        UnitPopup_OpenMenu(ctx.unit and "PLAYER" or "FRIEND", ctx)
+    elseif MenuUtil and MenuUtil.CreateContextMenu then
+        MenuUtil.CreateContextMenu(owner, function(_, root)
+            root:CreateTitle(key)
+            root:CreateButton("Whisper", function() Scan.Whisper(key) end)
+            root:CreateButton("Invite", function() Scan.Invite(key) end)
+            root:CreateButton("Inspect", function() Scan.Inspect(key) end)
+        end)
+    end
 end
 
 function Scan.Invite(key)
@@ -116,7 +171,7 @@ end
 function Scan:Build()
     if self.frame then return self.frame end
     local f = CreateFrame("Frame", "BattleScoreScanner", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(470, 420)
+    f:SetSize(ns.db.scan.w or 520, ns.db.scan.h or 420)
     f:SetFrameStrata("DIALOG"); f:SetToplevel(true)
     local bg = f:CreateTexture(nil, "BACKGROUND", nil, -8)
     bg:SetPoint("TOPLEFT", 4, -24); bg:SetPoint("BOTTOMRIGHT", -4, 4)
@@ -134,6 +189,44 @@ function Scan:Build()
     tinsert(UISpecialFrames, f:GetName())
     self.frame = f
 
+    -- resizable from the bottom-right corner
+    f:SetResizable(true)
+    if f.SetResizeBounds then f:SetResizeBounds(420, 240, 1000, 900) end
+    local grip = CreateFrame("Button", nil, f)
+    grip:SetSize(16, 16); grip:SetPoint("BOTTOMRIGHT", -4, 4)
+    grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+    grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+    grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+    grip:SetScript("OnMouseDown", function() f:StartSizing("BOTTOMRIGHT") end)
+    grip:SetScript("OnMouseUp", function()
+        f:StopMovingOrSizing()
+        ns.db.scan.w, ns.db.scan.h = math.floor(f:GetWidth() + 0.5), math.floor(f:GetHeight() + 0.5)
+    end)
+
+    -- minimize: hide but keep scanning; the window comes back when someone new is found
+    local mini = CreateFrame("Button", nil, f)
+    mini:SetSize(24, 24)
+    mini:SetPoint("RIGHT", f.CloseButton or f, f.CloseButton and "LEFT" or "TOPRIGHT", 4, f.CloseButton and 0 or -12)
+    mini:SetNormalTexture("Interface\\Buttons\\UI-Panel-SmallerButton-Up")
+    mini:SetPushedTexture("Interface\\Buttons\\UI-Panel-SmallerButton-Down")
+    mini:SetHighlightTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Highlight", "ADD")
+    mini:SetScript("OnClick", function() Scan:Minimize() end)
+    mini:SetScript("OnEnter", function(b)
+        GameTooltip:SetOwner(b, "ANCHOR_TOP")
+        GameTooltip:AddLine("Minimize")
+        GameTooltip:AddLine("Keeps scanning; reopens when a new player is found.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    mini:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+    -- closing (X or Esc) stops the scan; minimizing doesn't
+    f:HookScript("OnHide", function()
+        if not Scan.minimized and ns.db.scan.on then
+            Scan.SetOn(false)
+            print("|cffffd100BattleScore|r scanner off.")
+        end
+    end)
+
     local cb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
     cb:SetSize(24, 24); cb:SetPoint("TOPLEFT", 12, -28)
     cb:SetScript("OnClick", function(b) Scan.SetOn(b:GetChecked()) end)
@@ -145,6 +238,8 @@ function Scan:Build()
 
     local tbg = f:CreateTexture(nil, "BACKGROUND", nil, -7)
     tbg:SetPoint("TOPLEFT", 12, -58); tbg:SetPoint("BOTTOMRIGHT", -28, 42)
+    self.hint = f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    self.hint:SetPoint("BOTTOMLEFT", 16, 18); self.hint:SetText("Right-click a player for more options.")
     tbg:SetColorTexture(0, 0, 0, 0.6)
     local box = CreateFrame("Frame", nil, f, "WowScrollBoxList")
     box:SetPoint("TOPLEFT", 14, -60); box:SetPoint("BOTTOMRIGHT", -30, 44)
@@ -152,7 +247,7 @@ function Scan:Build()
     bar:SetPoint("TOPLEFT", box, "TOPRIGHT", 6, 0); bar:SetPoint("BOTTOMLEFT", box, "BOTTOMRIGHT", 6, 0)
     local view = CreateScrollBoxListLinearView()
     view:SetElementExtent(40)
-    view:SetElementInitializer("Frame", function(row, data) Scan:InitRow(row, data) end)
+    view:SetElementInitializer("Button", function(row, data) Scan:InitRow(row, data) end)
     ScrollUtil.InitScrollBoxListWithScrollBar(box, bar, view)
     self.box = box
 
@@ -160,7 +255,7 @@ function Scan:Build()
     self.empty:SetPoint("CENTER", box, "CENTER")
 
     local opt = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    opt:SetSize(80, 22); opt:SetText("Options"); opt:SetPoint("BOTTOMRIGHT", -12, 12)
+    opt:SetSize(80, 22); opt:SetText("Options"); opt:SetPoint("BOTTOMRIGHT", -22, 12)
     opt:SetScript("OnClick", function() ns.Options:Open() end)
     local clear = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     clear:SetSize(80, 22); clear:SetText("Clear"); clear:SetPoint("RIGHT", opt, "LEFT", -6, 0)
@@ -186,10 +281,16 @@ function Scan:InitRow(row, data)
         row.name:SetPoint("TOPLEFT", 8, -5); row.name:SetWidth(220); row.name:SetJustifyH("LEFT")
         row.line = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
         row.line:SetPoint("BOTTOMLEFT", 8, 6); row.line:SetWidth(240); row.line:SetJustifyH("LEFT")
+        local over = row:CreateTexture(nil, "HIGHLIGHT")
+        over:SetAllPoints(); over:SetColorTexture(1, 1, 1, 0.06)
+        row.inspect = button(row, "Inspect", Scan.Inspect)
+        row.inspect:SetPoint("RIGHT", -6, 0)
         row.invite = button(row, "Invite", Scan.Invite)
-        row.invite:SetPoint("RIGHT", -6, 0)
+        row.invite:SetPoint("RIGHT", row.inspect, "LEFT", -4, 0)
         row.whisper = button(row, "Whisper", Scan.Whisper)
         row.whisper:SetPoint("RIGHT", row.invite, "LEFT", -4, 0)
+        row:RegisterForClicks("RightButtonUp")
+        row:SetScript("OnClick", function(r) Scan.Menu(r, r.data.key) end)
     end
     row.data = data
     row.name:SetText(string.format("|c%s%s|r", classColor(data.class), data.key))
@@ -206,10 +307,20 @@ function Scan:Refresh()
     self.status:SetText(string.format("min %d  |  %d seen", ns.db.scan.min or 1800, n))
     self.box:SetDataProvider(CreateDataProvider(found), ScrollBoxConstants and ScrollBoxConstants.RetainScrollPosition)
     self.empty:SetShown(#found == 0)
+    for _, p in ipairs(found) do Scan.notified[p.key] = true end
     self.empty:SetText(on and "No players at or above the minimum yet." or "Tick the box to start scanning.")
 end
 
 function Scan:Toggle()
     local f = self:Build()
+    Scan.minimized = false
     f:SetShown(not f:IsShown())
+end
+
+function Scan:Minimize()
+    if not self.frame then return end
+    Scan.NewFinds() -- everyone listed now counts as seen; only later finds bring the window back
+    Scan.minimized = true
+    self.frame:Hide()
+    print("|cffffd100BattleScore|r scanner minimized: still scanning, it reopens when it finds someone.")
 end

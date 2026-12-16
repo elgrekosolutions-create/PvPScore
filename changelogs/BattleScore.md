@@ -2,7 +2,10 @@
 
 ## 0.1.3
 - Scanner: switch it on and it reads the players around you (out of combat, one per second) and lists the ones at or
-  above a minimum score (option, default 1800) in a window with Whisper and Invite buttons. `/bscore scan`.
+  above a minimum score (option, default 1800) in a resizable window with Whisper, Invite and Inspect buttons and
+  the normal player menu on right-click. `/bscore scan`.
+- Closing the scanner window stops the scan; minimize keeps scanning and reopens the window when it finds someone new.
+- Scanner reads are batched into one score update every few seconds, so busy areas don't stutter.
 - Minimap button: left-click players, right-click start/stop the scanner, shift-click options,
   shift-right-click hide the button.
 

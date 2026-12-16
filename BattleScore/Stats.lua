@@ -45,13 +45,13 @@ function Stats.ReadWith(reader)
     return played, won, bg
 end
 
-local function store(key, played, won, bg, how)
+local function store(key, played, won, bg, how, later)
     if not key then ns.Log("stats", "%s: no name, not stored", how); return end
     if not played then ns.Log("stats", "%s %s: Statistics unreadable", how, key); return end
     local parts = {}
     for k, b in pairs(bg) do parts[#parts + 1] = string.format("%s %d/%d", k, b.w, b.g) end
     ns.Log("stats", "%s %s: won %s of %s [%s]", how, key, won, played, table.concat(parts, ", "))
-    ns.Store.SetStats(key, won, played, bg)
+    ns.Store.SetStats(key, won, played, bg, later)
 end
 
 function Stats.ReadSelf()
@@ -84,7 +84,7 @@ function Stats.Request(unit, why)
     if comparisonBusy() then ns.Log("stats", "%s: achievement window open, skipped", key); return end
     if CanInspect and not S.Bool(CanInspect(unit)) then ns.Log("stats", "%s %s: out of inspect range", why, key); return end
     local guid = S.Str(UnitGUID(unit))
-    pending, lastRequest = { key = key, guid = guid, t = now, unit = unit }, now
+    pending, lastRequest = { key = key, guid = guid, t = now, unit = unit, why = why }, now
     if ClearAchievementComparisonUnit then ClearAchievementComparisonUnit() end
     local ok, err = S.Call(SetAchievementComparisonUnit, unit)
     ns.Log("stats", "%s: requested Statistics for %s (%s)%s", why, key, unit, ok and "" or (" FAILED " .. tostring(err)))
@@ -102,7 +102,7 @@ ns:On("INSPECT_ACHIEVEMENT_READY", function(guid)
     pending = nil
     local played, won, bg = Stats.ReadWith(GetComparisonStatistic)
     if ClearAchievementComparisonUnit then ClearAchievementComparisonUnit() end
-    store(p.key, played, won, bg, "compared")
+    store(p.key, played, won, bg, "compared", p.why == "scan")
 end)
 
 ns:On("UPDATE_MOUSEOVER_UNIT", function() Stats.Request("mouseover", "mouseover") end)

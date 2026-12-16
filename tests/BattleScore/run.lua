@@ -704,5 +704,44 @@ do -- minimap button clicks: left browser, right scanner on/off (+ window), shif
     end
     check(#M.errors == 0, "minimap: no errors")
 end
+
+do -- scanner window: closing stops the scan, minimizing keeps it and a new find brings the window back
+    local M, ns = setup()
+    local Sc = ns.Scanner
+    ns.Stats.Request = function() end
+    UnitFullName = function(u) if u == "nameplate1" then return "Bob", "Smith" end return "Me", "Surname" end
+    M.unit("nameplate1", { name = "Bob", guid = "Player-1-0201", isPlayer = true })
+    Sc.SetOn(true)
+    Sc:Toggle()
+    local f = Sc.frame
+    check(f and f:IsShown(), "scanner window: opens")
+    f:Hide()
+    check(ns.db.scan.on == false, "scanner window: closing stops the scan")
+    Sc.SetOn(true); Sc:Toggle()
+    Sc:Minimize()
+    check(not f:IsShown() and ns.db.scan.on == true, "scanner window: minimize hides it and keeps scanning")
+    ns.db.scan.on = true
+    Sc.Step()
+    ns.Store.SetStats("Bob-Smith", 80, 100) -- the scan's answer arrives: Bob is good
+    check(f:IsShown() and not Sc.minimized, "scanner window: a new find brings it back")
+    Sc:Minimize()
+    ns.Store.SetStats("Bob-Smith", 81, 101)
+    check(not f:IsShown(), "scanner window: the same player doesn't bring it back again")
+    ns.db.scan.on = false
+    check(#M.errors == 0, "scanner window: no errors")
+end
+
+do -- scanner reads share one recompute; hover reads recompute at once
+    local M, ns = setup()
+    local St, n = ns.Store, 0
+    ns:On("ID_UPDATED", function() n = n + 1 end)
+    St.SetStats("A-One", 5, 10, nil, true); St.SetStats("B-Two", 6, 10, nil, true); St.SetStats("C-Three", 7, 10, nil, true)
+    check(n == 0, "batch: scanner reads wait")
+    M.advance(St.BATCH + 0.1)
+    check(n == 1 and St.Get("C-Three") ~= nil, "batch: one recompute for three reads")
+    St.SetStats("D-Four", 8, 10)
+    check(n == 2, "batch: a hover read recomputes at once")
+    check(#M.errors == 0, "batch: no errors")
+end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

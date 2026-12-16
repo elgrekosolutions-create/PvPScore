@@ -22,10 +22,19 @@ function St.Get(key)
     return key and d and d.players and d.players[key] or nil
 end
 
-function St.SetStats(key, wins, games, bg)
+--- later = true (scanner reads): batch the recompute instead of doing it per player
+function St.SetStats(key, wins, games, bg, later)
     if not key or not games then return end
     db().stats[key] = { w = math.min(wins or 0, games), g = games, t = time(), bg = bg and next(bg) and bg or nil }
-    St.Recalc()
+    if later then St.RecalcSoon() else St.Recalc() end
+end
+
+St.BATCH = 3 -- seconds: scanner reads within this window share one recompute
+local soon
+function St.RecalcSoon()
+    if soon then return end
+    soon = true
+    C_Timer.After(St.BATCH, function() soon = false; St.Recalc() end)
 end
 
 function St.MatchCount()
