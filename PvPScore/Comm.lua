@@ -16,6 +16,17 @@ Comm.PREFIX = "PvPScore1"
 Comm.PROTOCOL = 1
 Comm.CHANNELS = { "party", "friends", "guild", "bg" }
 local HAVE_MAX, SEND_MAX, FRIENDS_MAX = 40, 10, 25
+-- Receive limits (anyone can send addon messages: assume a bad actor). A real match message is ~2-6 KB.
+Comm.LIMITS = {
+    maxBytes = 16000,        -- encoded size of one message we are willing to look at
+    maxRaw = 64000,          -- decompressed size (no zip bombs)
+    window = 600,            -- s: rate window
+    senderMsgs = 40,         -- per sender per window
+    senderBytes = 160000,    -- per sender per window
+    allMsgs = 300,           -- every sender together per window
+    maxPending = 64,         -- messages waiting to be decoded (one per frame, paused in combat)
+    maxPendingBytes = 512000,
+}
 local FIELDS = { "t", "map", "name", "dur", "winner", "players" }
 local DIST_CH = { PARTY = "party", RAID = "party", GUILD = "guild", INSTANCE_CHAT = "bg" }
 
@@ -31,7 +42,7 @@ function Comm.Decode(s)
     if type(s) ~= "string" then return nil end
     local c = LD:DecodeForWoWAddonChannel(s)
     local raw = c and LD:DecompressDeflate(c)
-    if not raw then return nil end
+    if not raw or #raw > Comm.LIMITS.maxRaw then return nil end
     local ok, t = LS:Deserialize(raw)
     if ok and type(t) == "table" then return t end
     return nil
@@ -148,6 +159,61 @@ local function isMe(sender)
     return sender == UnitName("player") or sender == ns.Util.FullName("player")
 end
 
+-- ------------------------------------------------------------------ flood protection
+local rate, all = {}, { t0 = 0, msgs = 0 }
+local pending = { n = 0, bytes = 0 }
+local warned = {}
+
+local function refuse(sender, why)
+    ns.Log("comm", "refusing data from %s: %s", sender, why)
+    if not warned[sender] then
+        warned[sender] = true
+        print("|cffffd100PvPScore|r ignoring shared data from " .. tostring(sender) .. ": " .. why .. ".")
+    end
+end
+
+--- true when this message is within the sender's and everyone's budget (session block past the sender budget)
+function Comm.Allow(sender, bytes)
+    local L, now = Comm.LIMITS, GetTime()
+    local r = rate[sender]
+    if not r or now - r.t0 > L.window then
+        if r and r.blocked then return false end
+        r = { t0 = now, msgs = 0, bytes = 0 }
+        rate[sender] = r
+    end
+    if r.blocked then return false end
+    r.msgs, r.bytes = r.msgs + 1, r.bytes + bytes
+    if r.msgs > L.senderMsgs or r.bytes > L.senderBytes then
+        r.blocked = true
+        refuse(sender, "too much data, blocked until you reload")
+        return false
+    end
+    if now - all.t0 > L.window then all.t0, all.msgs, all.warned = now, 0, nil end
+    all.msgs = all.msgs + 1
+    if all.msgs > L.allMsgs then
+        if not all.warned then all.warned = true; ns.Log("comm", "too many shared messages, ignoring for a while") end
+        return false
+    end
+    return true
+end
+
+--- AceComm entry: size and rate checks, then decode later (one per frame, never in combat)
+function Comm.Receive(prefix, text, dist, sender)
+    if prefix ~= Comm.PREFIX or type(sender) ~= "string" or isMe(sender) then return end
+    local L = Comm.LIMITS
+    if type(text) ~= "string" or #text > L.maxBytes then refuse(sender, "message too large"); return end
+    if ns.Store.Blocked(sender) or not Comm.Allow(sender, #text) then return end
+    if pending.n >= L.maxPending or pending.bytes + #text > L.maxPendingBytes then
+        ns.Log("comm", "decode queue full, dropped a message from %s", sender)
+        return
+    end
+    pending.n, pending.bytes = pending.n + 1, pending.bytes + #text
+    ns.Util.Queue(function()
+        pending.n, pending.bytes = pending.n - 1, pending.bytes - #text
+        Comm.OnMessage(prefix, text, dist, sender)
+    end)
+end
+
 function Comm.OnMessage(prefix, text, dist, sender)
     if prefix ~= Comm.PREFIX or type(sender) ~= "string" or isMe(sender) or ns.Store.Blocked(sender) then return end
     local msg = Comm.Decode(text)
@@ -189,7 +255,7 @@ end
 
 if AceComm then
     AceComm:Embed(Comm)
-    Comm:RegisterComm(Comm.PREFIX, function(...) Comm.OnMessage(...) end)
+    Comm:RegisterComm(Comm.PREFIX, function(...) Comm.Receive(...) end)
 end
 
 ns:On("PLAYER_ENTERING_WORLD", function() C_Timer.After(10, function() Comm.Announce() end) end)

@@ -26,7 +26,11 @@ R.cfg = {
     -- performance: 1500 + span * tanh(avg / soft) * min(1, matches / fullMatches)
     perfSpan = 1300, perfSoft = 1.2, perfFullMatches = 10, window = 10, decay = 0.9,
     -- match score weights (each term is a log2 ratio clipped to +-2)
-    wOutput = 0.60, wKB = 0.15, wDeaths = 0.15, wObj = 0.10,
+    wOutput = 0.70, wDeaths = 0.20, wObj = 0.10,
+    dmgPart = 0.4, kbPart = 0.6, -- damage side of the output: killing blows count more than raw damage
+    healFloor = 0.5,   -- healing pool is at least half our own team's damage (enemy left = no division blow-up)
+    minTeam = 3,       -- a side with fewer players than this: the match is not rated
+    scoreCap = 1.5,    -- one match score is clamped to +-1.5
     defenderBonus = 0.05, -- small bonus added to the match score of a defender
     -- duration: the first minute is gates/running and doesn't count; a quick decisive match still counts
     skipSeconds = 60, fullDuration = 540, minWeight = 0.5,
@@ -129,30 +133,38 @@ end
 function R.MatchScores(match)
     local c = R.cfg
     local ps = match.players or {}
-    local dmg, n = { [0] = 0, [1] = 0 }, { [0] = 0, [1] = 0 }
-    local sKB, sD, sObj, all = 0, 0, 0, 0
+    local dmg, kbs, n = { [0] = 0, [1] = 0 }, { [0] = 0, [1] = 0 }, { [0] = 0, [1] = 0 }
+    local sD, sObj, all = 0, 0, 0
     local objv = {}
     for i, p in ipairs(ps) do
         local t = p.team
         if t == 0 or t == 1 then
             objv[i] = R.ObjValue(p, match.map)
-            dmg[t], n[t] = dmg[t] + (p.dmg or 0), n[t] + 1
-            sKB, sD, sObj, all = sKB + (p.kb or 0), sD + (p.deaths or 0), sObj + objv[i], all + 1
+            dmg[t], kbs[t], n[t] = dmg[t] + (p.dmg or 0), kbs[t] + (p.kb or 0), n[t] + 1
+            sD, sObj, all = sD + (p.deaths or 0), sObj + objv[i], all + 1
         end
     end
     local res = {}
-    if all < 2 then return res, 0 end
-    local mKB, mD, mObj = sKB / all, sD / all, sObj / all
+    if all < 2 or n[0] == 0 or n[1] == 0 then return res, 0 end
+    -- a team that left (or never filled up) makes the board meaningless: weigh by balance, ignore below minTeam
+    local small, large = math.min(n[0], n[1]), math.max(n[0], n[1])
+    local balance = small < c.minTeam and 0 or small / large
+    local mD, mObj = sD / all, sObj / all
     for i, p in ipairs(ps) do
         local t = p.team
         if t == 0 or t == 1 then
-            local D = dmg[t] > 0 and (p.dmg or 0) / dmg[t] * n[t] or 0
-            local H = dmg[1 - t] > 0 and (p.heal or 0) / dmg[1 - t] * n[t] or 0
-            local out = D + H
+            local nt = n[t]
+            -- damage side: killing blows count more than raw damage (damage can be padded)
+            local D = dmg[t] > 0 and (p.dmg or 0) / dmg[t] * nt or 0
+            local K = ((p.kb or 0) + 1) / (kbs[t] + nt) * nt              -- smoothed share of the team's killing blows
+            local DK = kbs[t] > 0 and (c.dmgPart * D + c.kbPart * K) or D
+            -- healing side: share of the enemy's damage healed back; the floor keeps it sane if the enemy left
+            local pool = math.max(dmg[1 - t], c.healFloor * dmg[t])
+            local H = pool > 0 and (p.heal or 0) / pool * nt or 0
+            local out = DK + H
             local tOut = clamp(log2(math.max(out, 0.05)), -2, 2)
-            local tKB = clamp(log2(((p.kb or 0) + 1) / (mKB + 1)), -2, 2)
             local tD = clamp(log2((mD + 1) / ((p.deaths or 0) + 1)), -2, 2)
-            local s, wsum = c.wOutput * tOut + c.wKB * tKB + c.wDeaths * tD, c.wOutput + c.wKB + c.wDeaths
+            local s, wsum = c.wOutput * tOut + c.wDeaths * tD, c.wOutput + c.wDeaths
             local tObj
             if mObj > 0 then
                 tObj = clamp(log2((objv[i] + 1) / (mObj + 1)), -2, 2)
@@ -161,10 +173,11 @@ function R.MatchScores(match)
             s = s / wsum
             local def = R.IsDefender(p, match.map)
             if def then s = s + c.defenderBonus end
-            res[p.key] = { s = s, out = out, D = D, H = H, kb = tKB, deaths = tD, obj = tObj, def = def }
+            res[p.key] = { s = clamp(s, -c.scoreCap, c.scoreCap), out = out, D = D, K = K, H = H, deaths = tD,
+                obj = tObj, def = def }
         end
     end
-    return res, R.MatchWeight(match.dur)
+    return res, R.MatchWeight(match.dur) * balance, balance
 end
 
 -- ------------------------------------------------------------------ performance
@@ -260,10 +273,10 @@ function R.Fold(summaries, m)
     local scores, weight = R.MatchScores(m)
     for _, p in ipairs(m.players or {}) do
         local sc = scores[p.key]
-        if sc then
+        if sc and weight > 0 then
             local sum = summaries[p.key]
             if not sum then sum = { n = 0, w = 0, t1 = 0, last = {} }; summaries[p.key] = sum end
-            if m.winner == 0 or m.winner == 1 then
+            if weight > 0 and (m.winner == 0 or m.winner == 1) then
                 local f = R.BGWeight(m.map)
                 sum.n, sum.wn = sum.n + 1, (sum.wn or 0) + f
                 if p.team == m.winner then sum.w, sum.ww = sum.w + 1, (sum.ww or 0) + f end
@@ -302,10 +315,10 @@ function R.Recalc(stats, summaries, matches)
         local scores, weight = R.MatchScores(m)
         for _, p in ipairs(m.players or {}) do
             local sc = scores[p.key]
-            if sc then
+            if sc and weight > 0 then
                 local a = A(p.key)
                 a.class, a.last = p.class or a.class, math.max(a.last, m.t or 0)
-                if (m.winner == 0 or m.winner == 1) and counts(stats[p.key], m.t) then
+                if weight > 0 and (m.winner == 0 or m.winner == 1) and counts(stats[p.key], m.t) then
                     local f = R.BGWeight(m.map)
                     a.games, a.wg = a.games + 1, a.wg + f
                     if p.team == m.winner then a.wins, a.ww = a.wins + 1, a.ww + f end

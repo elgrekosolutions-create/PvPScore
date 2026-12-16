@@ -100,12 +100,23 @@ local function shapeOk(m)
     if type(m) ~= "table" or type(m.players) ~= "table" or #m.players < 2 or #m.players > 80 then return false end
     for _, p in ipairs(m.players) do
         if type(p) ~= "table" or type(p.key) ~= "string" or #p.key > 64 or (p.team ~= 0 and p.team ~= 1) then return false end
+        if p.class ~= nil and (type(p.class) ~= "string" or #p.class > 20) then return false end
+        if p.o ~= nil then
+            local k = 0
+            for cat, v in pairs(p.o) do
+                k = k + 1
+                if k > 8 or type(cat) ~= "string" or #cat > 12 or type(v) ~= "number" then return false end
+            end
+        end
         for _, f in ipairs({ "dmg", "heal", "kb", "deaths", "obj" }) do
             local v = p[f]
             if v ~= nil and (type(v) ~= "number" or v < 0 or v > 1e9) then return false end
         end
         if p.o ~= nil and type(p.o) ~= "table" then return false end
     end
+    if m.name ~= nil and (type(m.name) ~= "string" or #m.name > 64) then return false end
+    if m.map ~= nil and type(m.map) ~= "number" then return false end
+    if m.dur ~= nil and type(m.dur) ~= "number" then return false end
     return m.winner == nil or m.winner == 0 or m.winner == 1
 end
 

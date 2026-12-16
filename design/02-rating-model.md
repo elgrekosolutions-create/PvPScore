@@ -33,18 +33,29 @@ If the win rate comes from the game's Statistics, the tooltip marks it with a bl
 ## Match score
 For each player, against their own BG:
 ```
-D   = damage / own team damage × own team size            1.0 = fair share of the team's damage
-H   = healing / ENEMY team damage × own team size         1.0 = healed back a fair share of what the enemy dealt
-out = D + H                                               hybrids get both; no healer anywhere = H is 0 for all
+D    = damage / own team damage × own team size                    1.0 = fair share of the team's damage
+K    = (killing blows + 1) / (team killing blows + team size) × team size   smoothed share of the team's KBs
+DK   = 0.4 · D + 0.6 · K          killing blows count more than raw damage (damage can be padded); D alone if the team has no KBs
+pool = max(enemy team damage, 0.5 × own team damage)              floor: an enemy that left can't blow H up
+H    = healing / pool × own team size                              1.0 = healed back a fair share of what the enemy dealt
+out  = DK + H                                                      hybrids get both; no healer anywhere = H is small for all
 obj = Σ count × weight(category, BG)                      see the table below
 
-score = ( 0.60 · log2(out)
-        + 0.15 · log2((kb + 1) / (mean kb + 1))
-        + 0.15 · log2((mean deaths + 1) / (deaths + 1))
+score = ( 0.70 · log2(out)
+        + 0.20 · log2((mean deaths + 1) / (deaths + 1))
         + 0.10 · log2((obj + 1) / (mean obj + 1))   [only if the BG has objectives] ) / Σweights
         + 0.05 if defender
-each log2 term is clipped to ±2
+each log2 term is clipped to ±2; the match score is clamped to ±1.5
 ```
+
+### Stacked healers, empty boards, limits
+- Healers share one pool (the enemy's damage), so three excellent healers each healing 30% all score high (≈2420 after
+  10 such matches), and one healer doing all of it scores higher but capped (≈2570).
+- **Balance**: match weight × (smaller team / larger team) at the end; a side with fewer than 3 players = not rated and no
+  win counted (the enemy left, the board is empty). Blizzard's own Statistics still count it for the win rate.
+- Largest move one match can cause on performance: ±110 for a new player, ±246 with 10 matches known (final moves half
+  of that). One win moves the win rate rating by ~35.
+
 BG size is accounted for by "× team size": healing 10% of the enemy's damage in a 40v40 is 4× a fair share; in a 10v10 it's 1×.
 
 ### Objective weights

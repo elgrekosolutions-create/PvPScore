@@ -26,22 +26,22 @@ local function show(title, players, dur, keys)
     local m = { dur = dur, players = players }
     local sc, w = R.MatchScores(m)
     print("\n== " .. title .. string.format("  (duration %d min, weight %.2f)", dur / 60, w))
-    print(string.format("  %-10s %6s %6s %6s %6s %6s %6s %6s  %6s %6s %6s", "player", "dmg%", "heal%", "D", "H", "out",
-        "kb", "death", "score", "1 BG", "10 BGs"))
+    print(string.format("  %-10s %6s %6s %6s %6s %6s %6s %6s  %6s %6s %6s", "player", "dmg%", "heal%", "D", "KB", "H", "out",
+        "death", "score", "1 BG", "10 BGs"))
     local tdmg = { [0] = 0, [1] = 0 }
     for _, p in ipairs(players) do tdmg[p.team] = tdmg[p.team] + p.dmg end
     for _, k in ipairs(keys) do
         local p
         for _, q in ipairs(players) do if q.key == k then p = q end end
         local x = sc[k]
-        print(string.format("  %-10s %5.0f%% %5.0f%% %6.2f %6.2f %6.2f %+6.2f %+6.2f  %+6.2f %6.0f %6.0f", k,
+        print(string.format("  %-10s %5.0f%% %5.0f%% %6.2f %6.2f %6.2f %6.2f %+6.2f  %+6.2f %6.0f %6.0f", k,
             tdmg[p.team] > 0 and 100 * p.dmg / tdmg[p.team] or 0, tdmg[1 - p.team] > 0 and 100 * p.heal / tdmg[1 - p.team] or 0,
-            x.D, x.H, x.out, x.kb, x.deaths, x.s, perfAfter(x.s, w, 1), perfAfter(x.s, w, 10)))
+            x.D, x.K, x.H, x.out, x.deaths, x.s, perfAfter(x.s, w, 1), perfAfter(x.s, w, 10)))
     end
 end
 
 print("dmg% = share of own team's damage, heal% = healing as a share of the ENEMY team's damage")
-print("D/H = those shares x team size (1.00 = fair share), out = D + H, score = weighted log2 terms")
+print("D, KB, H = shares x team size (1.00 = fair share), out = 0.4 D + 0.6 KB + H, score = weighted log2 terms")
 print("1 BG / 10 BGs = performance rating after 1 or 10 such matches in a row (1500 = neutral)")
 
 -- 1. 10v10, both teams 8 dps + 2 healers. "heal" is the top healer.
@@ -154,4 +154,45 @@ print("  " .. table.concat(row, " | "))
 print("\n== Win rate vs performance tags (shown after 3+ rated matches)")
 for _, c in ipairs({ { 1100, 1900 }, { 1300, 1650 }, { 2200, 1300 }, { 2400, 2300 } }) do
     print(string.format("  win rate %d, performance %d -> %s", c[1], c[2], R.Tag(c[1], c[2]) or "(no tag)"))
+end
+
+-- ---------------------------------------------------------------- stacked healers, padding, empty boards, limits
+do
+    local a = join(team(0, 7, 30000, 1000, "dps"), team(0, 3, 6000, 54000, "heal"))
+    local b = join(team(1, 8, 30000, 1000, "e"), team(1, 2, 6000, 40000, "eh"))
+    show("10v10, THREE excellent healers on our side (each heals 30% of the enemy's damage)", join(a, b), 900,
+        { "heal1", "dps1", "eh1" })
+    local a2 = join(team(0, 9, 30000, 1000, "dps"), team(0, 1, 6000, 160000, "heal"))
+    show("Same match, ONE healer doing all of it (90% of the enemy's damage)", join(a2, b), 900, { "heal1", "dps1" })
+end
+do
+    local a = team(0, 10, 30000, 1000, "p")
+    local b = team(1, 10, 30000, 1000, "e")
+    set(a, "p1", { dmg = 70000, kb = 1 })  -- big damage, few kills: padding
+    set(a, "p2", { dmg = 18000, kb = 9 })  -- low damage, many killing blows
+    show("Damage padder (p1: 70k, 1 KB) vs finisher (p2: 18k, 9 KB)", join(a, b), 900, { "p1", "p2", "p3" })
+end
+do
+    local a = join(team(0, 8, 30000, 1000, "dps"), team(0, 2, 6000, 45000, "heal"))
+    local gone = team(1, 2, 3000, 0, "e") -- 8 enemies left, 2 stayed with almost no damage
+    local sc, w, bal = R.MatchScores({ dur = 900, players = join(a, gone) })
+    print(string.format("\n== Enemy team left (10 vs 2 at the end): weight %.2f (balance %.2f) -> not rated, no win counted", w, bal))
+    local three = team(1, 5, 20000, 1000, "e")
+    sc, w, bal = R.MatchScores({ dur = 900, players = join(a, three) })
+    print(string.format("   10 vs 5 at the end: weight %.2f (balance %.2f), healer H %.2f (pool floored at half our damage)", w, bal, sc.heal1.H))
+end
+do
+    print("\n== Largest move one match can cause")
+    for _, n in ipairs({ 0, 1, 5, 10 }) do
+        local e = {}
+        for i = 1, n do e[i] = { s = 0, w = 1, t = i } end
+        local before = R.PerfRating(e)
+        e[n + 1] = { s = R.cfg.scoreCap, w = 1, t = n + 1 }
+        local up = R.PerfRating(e)
+        e[n + 1] = { s = -R.cfg.scoreCap, w = 1, t = n + 1 }
+        local down = R.PerfRating(e)
+        print(string.format("  after %2d average matches: best possible match %+4.0f, worst %+4.0f (performance)", n, up - before, down - before))
+    end
+    print(string.format("  win rate: one more win at 10 games %+.0f, at 100 games %+.0f", R.TeamRating(6, 11) - R.TeamRating(5, 10),
+        R.TeamRating(51, 101) - R.TeamRating(50, 100)))
 end

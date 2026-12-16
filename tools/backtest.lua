@@ -99,8 +99,8 @@ for k in pairs(stats) do
         local sc, w = R.MatchScores(m)
         local x = sc[k]
         if x then
-            print(string.format("  %-18s %s  D %.2f  H %.2f  out %.2f  kb %+.2f  deaths %+.2f  obj %s  score %+.2f  w %.2f",
-                (m.name or "?"):sub(1, 18), m.winner == nil and "?" or "", x.D, x.H, x.out, x.kb, x.deaths,
+            print(string.format("  %-18s %s  D %.2f  KB %.2f  H %.2f  out %.2f  deaths %+.2f  obj %s  score %+.2f  w %.2f",
+                (m.name or "?"):sub(1, 18), m.winner == nil and "?" or "", x.D, x.K, x.H, x.out, x.deaths,
                 x.obj and string.format("%+.2f", x.obj) or "  -  ", x.s, w) .. (x.def and "  DEFENDER" or ""))
         end
     end

@@ -48,7 +48,7 @@ do
 
     -- enemy team deals no damage at all
     local sc4 = R.MatchScores({ dur = 900, players = join(team(0, 5, 100, 100, "x"), team(1, 5, 0, 0, "y")) })
-    check(sc4.x1 and sc4.x1.H == 0 and sc4.y1.D == 0, "no enemy damage: no division by zero")
+    check(sc4.x1 and sc4.x1.H < 100 and sc4.x1.s <= 1.5 and sc4.y1.D == 0, "no enemy damage: no division by zero, capped")
 
     -- performance: last 10, newest weighs most; few matches move little
     local e = {}
@@ -376,6 +376,47 @@ do -- options table, browser rows, bg panel, question mark
     local r = { final = 1500, team = 1100, perf = 1900, pct = 0.4, tier = "B", games = 10, pn = 5, tag = "underdog" }
     check(ns.Display.Line(r):find("%?") and not ns.Display.Line(r):find("Underdog"), "tags: shown as a question mark")
     check(#M.errors == 0, "ui: no errors")
+end
+
+-- ---------------------------------------------------------------- healers, padding, empty boards, flood limits
+do
+    local R = dofile("PvPScore/Rating.lua")
+    local a = join(team(0, 7, 30000, 1000, "d"), team(0, 3, 6000, 54000, "h"))
+    local b = join(team(1, 8, 30000, 1000, "e"), team(1, 2, 6000, 40000, "eh"))
+    local sc = R.MatchScores({ dur = 900, players = join(a, b) })
+    check(sc.h1.s > 0.8 and sc.h2.s > 0.8 and sc.h3.s > 0.8, "healers: three excellent healers all score high")
+    local p = team(0, 10, 30000, 1000, "p")
+    p[1].dmg, p[1].kb = 70000, 1
+    p[2].dmg, p[2].kb = 18000, 9
+    local sc2 = R.MatchScores({ dur = 900, players = join(p, team(1, 10, 30000, 1000, "e")) })
+    check(sc2.p2.s > sc2.p1.s, "dps: killing blows beat padded damage")
+    local _, w = R.MatchScores({ dur = 900, players = join(team(0, 10, 30000, 1000, "x"), team(1, 2, 3000, 0, "y")) })
+    check(w == 0, "empty board: enemy left -> not rated")
+    local r = R.Recalc({}, {}, { { t = 1, dur = 900, winner = 0, players = join(team(0, 10, 30000, 1000, "x"), team(1, 2, 3000, 0, "y")) } })
+    check(not r.x1 or (r.x1.games or 0) == 0, "empty board: no win counted")
+    local _, w2 = R.MatchScores({ dur = 900, players = join(team(0, 10, 30000, 1000, "x"), team(1, 5, 20000, 0, "y")) })
+    check(near(w2, 0.5, 0.01), "half-empty board weighs half")
+    local big = { dur = 900, players = join(team(0, 10, 30000, 99999999, "x"), team(1, 10, 1, 0, "y")) }
+    local sc3 = R.MatchScores(big)
+    check(sc3.x1.s <= R.cfg.scoreCap, "score capped")
+end
+
+do
+    local M, ns = setup()
+    local C = ns.Comm
+    local before = 0
+    for _ in pairs(PvPScoreDB.log) do before = before + 1 end
+    C.Receive(C.PREFIX, string.rep("x", C.LIMITS.maxBytes + 1), "GUILD", "Spammer-A")
+    local refused
+    for _, l in ipairs(PvPScoreDB.log) do if l:find("Spammer%-A") and l:find("too large") then refused = true end end
+    check(refused, "flood: oversized message refused")
+    local ok = true
+    for _ = 1, C.LIMITS.senderMsgs do ok = C.Allow("Spammer-B", 10) and ok end
+    check(ok and not C.Allow("Spammer-B", 10), "flood: sender blocked past the message budget")
+    M.advance(C.LIMITS.window + 1)
+    check(not C.Allow("Spammer-B", 10), "flood: block lasts the session")
+    check(C.Allow("Other-C", 10), "flood: other senders unaffected")
+    check(#M.errors == 0, "flood: no errors")
 end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

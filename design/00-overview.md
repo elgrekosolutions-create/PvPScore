@@ -41,3 +41,6 @@ Shown in the tooltip (and the character and inspect windows), coloured like Gear
 | 20 | Underdog / Carried are shown as a grey **?** after the score. |
 | 21 | Player browser (from WhatTheDamage's explorer): search, filters, sortable columns, recent matches. |
 | 22 | Tooltip draws nothing for players without data, leaves out unknown parts, and adds the line by itself when data arrives while hovering. |
+| 23 | Damage dealers: killing blows count more than raw damage (output = 0.4 damage share + 0.6 KB share + healing share). |
+| 24 | Empty or one-sided boards (a team left) weigh by balance; under 3 players on a side = not rated. Match score clamped ±1.5. |
+| 25 | Shared messages have size and rate limits like WhatTheDamage (see 04). |
