@@ -1,4 +1,4 @@
-# PvPScore changelog
+# BattleScore (PvPScore) changelog
 
 ## 0.1.1
 - New name: **BattleScore** (PvPScore was taken). Your saved data, the addon folder and the `/pvps` command stay the same.
@@ -6,7 +6,7 @@
 - Tooltip now reads `BattleScore: 1803 - 66% - B`.
 
 ## 0.1.0
-First release. A GearScore-style PvP score for players, built from battleground results.
+First release of **BattleScore** (first named PvPScore). A GearScore-style PvP score for players, built from battleground results.
 
 **The score**
 - Final score = (win rate rating + performance rating) / 2. 1500 is average and shows yellow.
@@ -19,7 +19,7 @@ First release. A GearScore-style PvP score for players, built from battleground 
   newest most. Players without matches get a cautious estimate based on their win rate.
 
 **Display**
-- Tooltip: `PvPScore: 1803 - 66% - B` (score, win rate, performance tier E–S), or a wider two-line style.
+- Tooltip: `BattleScore: 1803 - 66% - B` (score, win rate, performance tier E–S), or a wider two-line style.
 - Character and inspect windows: the score at the top-left of the model, like GearScore.
 - Battleground panel: each team's average score and its best known players.
 - Player browser (minimap button or `/pvps browse`): search, filters, sortable columns, pages, and each player's
@@ -31,4 +31,10 @@ First release. A GearScore-style PvP score for players, built from battleground 
   resolved in favour of your own data, and sending too much gets a sender ignored.
 - Syncing never runs in combat or in the 10 seconds after, and is spread out so it can't cause lag.
 
-**Commands**: `/pvps` (target or you), `/pvps <name>`, `/pvps browse`, `/pvps options`, `/pvps info`, `/pvps sync`.
+**Commands** (`/pvps` or `/pvpscore`)
+- `/pvps`: score of your target, or yours.
+- `/pvps <name>`: score of players whose name starts with that text.
+- `/pvps browse`: open the player browser (also: left-click the minimap button).
+- `/pvps options`: open the options (also: right-click the minimap button).
+- `/pvps info`: what the addon knows: players, matches, sync status.
+- `/pvps sync`: offer your recent matches to the groups you ticked now, instead of waiting.
