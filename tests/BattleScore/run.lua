@@ -681,5 +681,28 @@ do -- scanner: off does nothing; on notes nearby players, asks one per step, ski
     ns.db.scan.on = false
     check(#M.errors == 0, "scanner: no errors")
 end
+
+do -- minimap button clicks: left browser, right scanner on/off (+ window), shift options, shift-right hides
+    local M, ns = setup()
+    M.advance(1)
+    local b = ns.MinimapButton
+    check(b ~= nil, "minimap: button built")
+    if b then
+        local click = b:GetScript("OnClick")
+        local opened, browsed = 0, 0
+        ns.Options.Open = function() opened = opened + 1 end
+        ns.Browser.Toggle = function() browsed = browsed + 1 end
+        ns.Scanner.Toggle = function() end
+        M.shift = false
+        click(b, "LeftButton"); check(browsed == 1, "minimap: left-click opens the browser")
+        click(b, "RightButton"); check(ns.db.scan.on == true, "minimap: right-click starts the scanner")
+        click(b, "RightButton"); check(ns.db.scan.on == false, "minimap: right-click again stops it")
+        M.shift = true
+        click(b, "LeftButton"); check(opened == 1, "minimap: shift-click opens options")
+        click(b, "RightButton"); check(ns.db.minimap.shown == false, "minimap: shift-right-click hides the button")
+        M.shift = false
+    end
+    check(#M.errors == 0, "minimap: no errors")
+end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

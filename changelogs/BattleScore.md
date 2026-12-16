@@ -1,5 +1,11 @@
 # BattleScore changelog
 
+## 0.1.3
+- Scanner: switch it on and it reads the players around you (out of combat, one per second) and lists the ones at or
+  above a minimum score (option, default 1800) in a window with Whisper and Invite buttons. `/bscore scan`.
+- Minimap button: left-click players, right-click start/stop the scanner, shift-click options,
+  shift-right-click hide the button.
+
 ## 0.1.2
 First release of **BattleScore**. A GearScore-style PvP score for players, built from battleground results.
 

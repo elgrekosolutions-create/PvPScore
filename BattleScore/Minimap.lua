@@ -1,4 +1,5 @@
--- Minimap: round button on the minimap edge. Left-click: player browser. Right-click: options. Drag: move it.
+-- Minimap: round button on the minimap edge. Left-click: player browser. Right-click: start/stop the scanner.
+-- Shift-click: options. Shift-right-click: hide the button. Drag: move it.
 local _, ns = ...
 
 local ICON = "Interface\\Icons\\Achievement_BG_winWSG"
@@ -32,12 +33,29 @@ local function build()
     border:SetSize(53, 53); border:SetPoint("TOPLEFT")
     border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
     b:SetScript("OnClick", function(_, mouse)
-        if mouse == "RightButton" then ns.Options:Open() else ns.Browser:Toggle() end
+        local shift = IsShiftKeyDown()
+        if mouse == "RightButton" and shift then
+            ns.Config:Set({ "minimap", "shown" }, false)
+            print("|cffffd100BattleScore|r minimap button hidden. Bring it back in /bscore options.")
+        elseif mouse == "RightButton" then
+            -- start or stop scanning; starting also opens the scanner window
+            local on = not ns.db.scan.on
+            ns.Scanner.SetOn(on)
+            if on and not (ns.Scanner.frame and ns.Scanner.frame:IsShown()) then ns.Scanner:Toggle() end
+            print("|cffffd100BattleScore|r scanner " .. (on and "on." or "off."))
+        elseif shift then
+            ns.Options:Open()
+        else
+            ns.Browser:Toggle()
+        end
     end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:AddLine("BattleScore")
-        GameTooltip:AddLine("Left-click: players  |  Right-click: options", 1, 1, 1)
+        GameTooltip:AddLine("Left-click: players", 1, 1, 1)
+        GameTooltip:AddLine("Right-click: start / stop the scanner" .. (ns.db.scan.on and " |cff33ff66(on)|r" or ""), 1, 1, 1)
+        GameTooltip:AddLine("Shift-click: options", 1, 1, 1)
+        GameTooltip:AddLine("Shift-right-click: hide this button", 1, 1, 1)
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)

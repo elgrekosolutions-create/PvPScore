@@ -28,5 +28,5 @@ files["BattleScore/**"] = {
         "ClearAchievementComparisonUnit", "CanInspect", "UnitIsUnit", "TooltipDataProcessor", "IsInGuild", "GetServerTime", "UnitTokenFromGUID", "GetPlayerInfoByGUID",
         "Ambiguate", "UnitInParty", "UnitInRaid", "C_FriendList", "C_GuildInfo", "ScrollUtil", "CreateScrollBoxListLinearView",
         "CreateDataProvider", "ScrollBoxConstants", "UISpecialFrames", "Minimap", "GetCursorPosition", "GameTooltip_Hide",
-        "ChatFrameUtil", "ChatFrame_SendTell", "C_PartyInfo", "InviteUnit" },
+        "ChatFrameUtil", "ChatFrame_SendTell", "C_PartyInfo", "InviteUnit", "IsShiftKeyDown" },
 }
