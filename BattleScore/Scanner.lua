@@ -176,9 +176,15 @@ function Scan.UnitOf(key)
 end
 
 ---------------------------------------------------------------- actions
+--- Our key "Name-Surname" -> the name chat, whispers and invites use on Forever: "Name Surname".
+function Scan.GameName(key)
+    return (key:gsub("%-", " ", 1))
+end
+
 function Scan.Whisper(key)
-    if ChatFrameUtil and ChatFrameUtil.SendTell then ChatFrameUtil.SendTell(key)
-    elseif ChatFrame_SendTell then ChatFrame_SendTell(key) end
+    local name = Scan.GameName(key)
+    if ChatFrameUtil and ChatFrameUtil.SendTell then ChatFrameUtil.SendTell(name)
+    elseif ChatFrame_SendTell then ChatFrame_SendTell(name) end
 end
 
 function Scan.Inspect(key)
@@ -192,8 +198,7 @@ end
 
 --- Blizzard's player right-click menu (whisper, invite, add friend, report, ...).
 function Scan.Menu(owner, key)
-    local name, server = key:match("^([^-]+)-(.+)$")
-    local ctx = { name = name or key, server = server, unit = Scan.UnitOf(key) }
+    local ctx = { name = Scan.GameName(key), unit = Scan.UnitOf(key) }
     if UnitPopup_OpenMenu then
         UnitPopup_OpenMenu(ctx.unit and "PLAYER" or "FRIEND", ctx)
     elseif MenuUtil and MenuUtil.CreateContextMenu then
@@ -207,8 +212,9 @@ function Scan.Menu(owner, key)
 end
 
 function Scan.Invite(key)
-    if C_PartyInfo and C_PartyInfo.InviteUnit then C_PartyInfo.InviteUnit(key)
-    elseif InviteUnit then InviteUnit(key) end
+    local name = Scan.GameName(key)
+    if C_PartyInfo and C_PartyInfo.InviteUnit then C_PartyInfo.InviteUnit(name)
+    elseif InviteUnit then InviteUnit(name) end
 end
 
 ---------------------------------------------------------------- window
@@ -329,12 +335,9 @@ local function button(row, text, onClick)
     return b
 end
 
---- "/targetexact Name" then "/targetexact Name-Surname": Forever's "realm" part is the surname, which /targetexact
--- may not accept; the second line wins when it does.
+--- Targets by the name the game uses: Forever writes full names "Name Surname" (a space, not our key's dash).
 function Scan.TargetMacro(key)
-    local name = key:match("^([^-]+)-") or key
-    if name == key then return "/targetexact " .. key end
-    return "/targetexact " .. name .. "\n/targetexact " .. key
+    return "/targetexact " .. Scan.GameName(key)
 end
 
 function Scan:InitRow(row, data)

@@ -791,13 +791,13 @@ do -- scanner rows: the name area is a secure /targetexact button, kept unchange
     end
     local r = { final = 2000, games = 50, wins = 30, pct = 0.6, team = 2000, perf = 2000, pn = 0 }
     Sc:InitRow(row, { key = "Bob-Smith", r = r, t = time() })
-    check(attrs.type1 == "macro" and attrs.macrotext1 == "/targetexact Bob\n/targetexact Bob-Smith", "scanner row: click targets the player")
+    check(attrs.type1 == "macro" and attrs.macrotext1 == "/targetexact Bob Smith", "scanner row: click targets the player")
     M.setCombat(true)
     Sc:InitRow(row, { key = "Cid-Moon", r = r, t = time() })
-    check(attrs.macrotext1 == "/targetexact Bob\n/targetexact Bob-Smith", "scanner row: no secure changes in combat")
+    check(attrs.macrotext1 == "/targetexact Bob Smith", "scanner row: no secure changes in combat")
     M.setCombat(false)
     Sc:InitRow(row, { key = "Cid-Moon", r = r, t = time() })
-    check(attrs.macrotext1 == "/targetexact Cid\n/targetexact Cid-Moon", "scanner row: updated after combat")
+    check(attrs.macrotext1 == "/targetexact Cid Moon", "scanner row: updated after combat")
     CreateFrame = real
     check(#M.errors == 0, "scanner row: no errors")
 end
