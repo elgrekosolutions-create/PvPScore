@@ -342,7 +342,8 @@ end
 
 Scan.BG_ORDER = { { "wsg", "WSG" }, { "ab", "AB" }, { "di", "DI" }, { "av", "AV" } }
 
---- "WSG 17/22  AV 4/13  DI 0/1" from their Statistics; each record green above 55%, red below 45%.
+--- "WSG 17/22  AV 4/13  DI 0/1" from their Statistics; each record coloured by its own win rate rating (same
+-- ladder as scores), so a short or big-BG record near 50% reads as neutral.
 function Scan.BGLine(key)
     local st = BattleScoreDB.stats[key]
     if not (st and st.bg) then return nil end
@@ -350,8 +351,8 @@ function Scan.BGLine(key)
     for _, b in ipairs(Scan.BG_ORDER) do
         local r = st.bg[b[1]]
         if r and (r.g or 0) > 0 then
-            local p = r.w / r.g
-            local c = p > 0.55 and "ff33ff66" or p < 0.45 and "ffff5544" or "ffffffff"
+            local R = ns.Rating
+            local c = R.Hex(R.Color(R.TeamRatingBG({ [b[1]] = { w = r.w, g = r.g } })))
             parts[#parts + 1] = string.format("|cff888888%s|r |c%s%d/%d|r", b[2], c, r.w, r.g)
         end
     end
