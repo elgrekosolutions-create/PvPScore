@@ -16,6 +16,8 @@ Comm.PREFIX = "BattleScore1"
 Comm.PROTOCOL = 1
 Comm.CHANNELS = { "party", "friends", "guild", "bg" }
 local HAVE_MAX, SEND_MAX, FRIENDS_MAX = 40, 10, 25
+Comm.RECENT = 30 * 86400 -- only matches from the last month are shared (offered, sent or taken)
+local function recent(t) return type(t) == "number" and t >= time() - Comm.RECENT end
 -- Receive limits (anyone can send addon messages: assume a bad actor). A real match message is ~2-6 KB.
 Comm.LIMITS = {
     maxBytes = 16000,        -- encoded size of one message we are willing to look at
@@ -44,6 +46,9 @@ local jobs, lastCombat, nextAt = {}, -math.huge, 0
 
 function Comm.Calm()
     if InCombatLockdown() or UnitAffectingCombat("player") then return false end
+    -- not in dungeons, raids or scenarios (battlegrounds and arenas are fine: sync runs there after a match)
+    local inside, kind = IsInInstance()
+    if inside and kind ~= "pvp" and kind ~= "arena" then return false end
     return GetTime() - lastCombat >= Comm.CALM
 end
 
@@ -143,9 +148,10 @@ end
 function Comm.Send(msg, dist, target)
     if not libs() then return end
     msg.v = Comm.PROTOCOL
-    local text = Comm.Encode(msg)
-    ns.Log("comm", "send %s [%s] to %s%s (%d bytes)", msg.op, msg.ch, dist, target and (" " .. target) or "", #text)
+    -- encoding (compression) is the costly part: it happens in the job, one per step, not where it's queued
     Comm.Job("send " .. msg.op, function()
+        local text = Comm.Encode(msg)
+        ns.Log("comm", "send %s [%s] to %s%s (%d bytes)", msg.op, msg.ch, dist, target and (" " .. target) or "", #text)
         local ok, err = pcall(Comm.SendCommMessage, Comm, Comm.PREFIX, text, dist, target, "BULK")
         if not ok then ns.Log("comm", "send failed on %s: %s", dist, err) end
     end)
@@ -153,7 +159,7 @@ end
 
 function Comm.RecentIds()
     local list = {}
-    for id, m in pairs(BattleScoreDB.matches) do list[#list + 1] = { id = id, t = m.t or 0 } end
+    for id, m in pairs(BattleScoreDB.matches) do if recent(m.t) then list[#list + 1] = { id = id, t = m.t } end end
     table.sort(list, function(a, b) return a.t > b.t end)
     local ids = {}
     for i = 1, math.min(HAVE_MAX, #list) do ids[i] = list[i].id end
@@ -204,7 +210,8 @@ local function recalcSoon()
 end
 
 local function isMe(sender)
-    return sender == UnitName("player") or sender == ns.Util.FullName("player")
+    local n = ns.Util.NormName(sender)
+    return n == UnitName("player") or n == ns.Util.FullName("player")
 end
 
 -- ------------------------------------------------------------------ flood protection
@@ -248,11 +255,11 @@ end
 --- AceComm entry: size and rate checks, then decode later (one per frame, never in combat)
 function Comm.Receive(prefix, text, dist, sender)
     if prefix ~= Comm.PREFIX or type(sender) ~= "string" or isMe(sender) then return end
-    local L = Comm.LIMITS
-    if type(text) ~= "string" or #text > L.maxBytes then refuse(sender, "message too large"); return end
-    if ns.Store.Blocked(sender) or not Comm.Allow(sender, #text) then return end
+    local who, L = ns.Util.NormName(sender), Comm.LIMITS
+    if type(text) ~= "string" or #text > L.maxBytes then refuse(who, "message too large"); return end
+    if ns.Store.Blocked(who) or not Comm.Allow(who, #text) then return end
     if pending.n >= L.maxPending or pending.bytes + #text > L.maxPendingBytes then
-        ns.Log("comm", "decode queue full, dropped a message from %s", sender)
+        ns.Log("comm", "decode queue full, dropped a message from %s", who)
         return
     end
     pending.n, pending.bytes = pending.n + 1, pending.bytes + #text
@@ -262,32 +269,38 @@ function Comm.Receive(prefix, text, dist, sender)
     end)
 end
 
+-- sender as the client gave it (replies and group checks use it as is); who = NormName(sender) is the identity
+-- for blocks, strikes, logs and stored sources.
 function Comm.OnMessage(prefix, text, dist, sender)
-    if prefix ~= Comm.PREFIX or type(sender) ~= "string" or isMe(sender) or ns.Store.Blocked(sender) then return end
+    if prefix ~= Comm.PREFIX or type(sender) ~= "string" or isMe(sender) then return end
+    local who = ns.Util.NormName(sender)
+    if ns.Store.Blocked(who) then return end
     local msg = Comm.Decode(text)
     if not msg or msg.v ~= Comm.PROTOCOL or type(msg.op) ~= "string" then
-        ns.Log("comm", "unreadable message from %s", sender)
+        ns.Log("comm", "unreadable message from %s via %s (%s bytes, %s)", who, tostring(dist),
+            tostring(type(text) == "string" and #text), msg and ("protocol " .. tostring(msg.v)) or "did not decode")
         return
     end
     -- the box this message travels under: the channel decides, whispers say it themselves
     local ch = DIST_CH[dist] or msg.ch
-    if DIST_CH[dist] and msg.ch ~= ch then ns.Log("comm", "%s: box %s doesn't match channel %s", sender, msg.ch, dist); return end
-    if not Comm.Enabled(ch) then ns.Log("comm", "%s from %s ignored: our %s box is off", msg.op, sender, tostring(ch)); return end
-    if not Comm.SenderFits(ch, sender, dist) then ns.Log("comm", "%s from %s ignored: not in our %s", msg.op, sender, ch); return end
-    ns.Log("comm", "got %s [%s] from %s via %s", msg.op, ch, sender, dist)
+    if DIST_CH[dist] and msg.ch ~= ch then ns.Log("comm", "%s: box %s doesn't match channel %s", who, msg.ch, dist); return end
+    if not Comm.Enabled(ch) then ns.Log("comm", "%s from %s ignored: our %s box is off", msg.op, who, tostring(ch)); return end
+    if not Comm.SenderFits(ch, sender, dist) then ns.Log("comm", "%s from %s ignored: not in our %s", msg.op, who, ch); return end
+    ns.Log("comm", "got %s [%s] from %s via %s", msg.op, ch, who, dist)
     local d = BattleScoreDB
     if msg.op == "have" and type(msg.ids) == "table" then
         local want = {}
         for i, id in ipairs(msg.ids) do
             if i > HAVE_MAX or #want >= SEND_MAX then break end
-            if type(id) == "string" and not d.matches[id] and not d.folded[id] and not d.alias[id] then want[#want + 1] = id end
+            if type(id) == "string" and not d.matches[id] and not d.folded[id] and not d.alias[id]
+                and not d.refused[id] then want[#want + 1] = id end
         end
         if #want > 0 then Comm.Send({ op = "want", ch = ch, ids = want }, "WHISPER", sender) end
     elseif msg.op == "want" and type(msg.ids) == "table" then
         for i, id in ipairs(msg.ids) do
             if i > SEND_MAX then break end
             local m = type(id) == "string" and d.matches[id]
-            if m then
+            if m and recent(m.t) then
                 local copy = {}
                 for _, f in ipairs(FIELDS) do copy[f] = m[f] end
                 Comm.Send({ op = "match", ch = ch, m = copy }, "WHISPER", sender)
@@ -297,7 +310,20 @@ function Comm.OnMessage(prefix, text, dist, sender)
         local m = {}
         for _, f in ipairs(FIELDS) do m[f] = msg.m[f] end
         if type(m.t) ~= "number" or m.t > time() + 3600 then return end
-        if ns.Store.AddMatch(m, sender) then recalcSoon() end
+        if not recent(m.t) then ns.Log("comm", "match from %s ignored: older than a month", who); return end
+        -- older versions keyed players "Name Surname": respell, and remember the id they announce it under
+        local okS, spelled = pcall(ns.Rating.MatchId, m)
+        if not okS then spelled = nil end
+        if type(m.players) == "table" then
+            for _, p in ipairs(m.players) do
+                if type(p) == "table" and type(p.key) == "string" then p.key = ns.Util.NormName(p.key) end
+            end
+        end
+        local added = ns.Store.AddMatch(m, who)
+        local okI, id = pcall(ns.Rating.MatchId, m)
+        if not okI then id = nil end
+        if spelled and id and spelled ~= id and (d.matches[id] or d.alias[id]) then d.alias[spelled] = d.alias[id] or id end
+        if added then recalcSoon() end
     end
 end
 

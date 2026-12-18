@@ -19,6 +19,20 @@ local TIMEOUT = 5
 local GAP = 1.5
 
 local pending      -- { key, guid, t, unit }
+local bgStart      -- time() we entered the current battleground, nil outside one
+
+--- Read recently enough not to ask again: good numbers younger than REFRESH, or anything read in this battleground.
+function Stats.Recent(key)
+    local st = key and BattleScoreDB.stats[key]
+    if not st then return false end
+    if st.bg and time() - (st.t or 0) < REFRESH then return true end
+    return bgStart ~= nil and (st.t or 0) >= bgStart
+end
+
+ns:On("PLAYER_ENTERING_WORLD", function()
+    local inside, kind = IsInInstance()
+    if inside and kind == "pvp" then bgStart = bgStart or time() else bgStart = nil end
+end)
 local lastRequest = 0
 
 --- "--" = 0, unreadable = nil
@@ -77,7 +91,7 @@ function Stats.Request(unit, why)
     class = S.Str(class)
     local st = BattleScoreDB.stats[key]
     if st and class and st.class ~= class then ns.Store.SetClass(key, class) end
-    if st and st.bg and time() - (st.t or 0) < REFRESH then return true end
+    if Stats.Recent(key) then return true end
     local now = GetTime()
     if pending and now - pending.t < TIMEOUT then
         ns.Log("stats", "%s %s: busy with %s", why, key, pending.key); return

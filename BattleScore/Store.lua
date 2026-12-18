@@ -4,6 +4,7 @@
 --   db.summaries[key] = { n, w, t1, last } dummy entry standing in for folded (erased) matches
 --   db.folded[id]     = t            ids of folded matches, so a friend can't send them again
 --   db.peers[sender]  = { strikes, last, day, count }  trust bookkeeping for shared data
+--   db.refused[id]    = t            shared versions refused for good (struck once, never asked for again)
 --   db.players[key]   = { team, perf, final, wins, games, pn, defs, verified, tag }  derived; rebuilt by St.Recalc
 -- Learned data is never deleted: old matches are folded into summaries that keep what the rating uses.
 local _, ns = ...
@@ -12,7 +13,7 @@ local R = ns.Rating
 local St = {}
 ns.Store = St
 
-St.SCHEMA = 2
+St.SCHEMA = 3
 St.MAX_MATCHES = 300 -- full match records kept; older ones are folded
 
 local function db() return BattleScoreDB end
@@ -172,8 +173,15 @@ function St.Loser(old, new)
     return new, "tie"
 end
 
+--- Never take this shared match id again (pruned after a month, when sharing stops offering it anyway).
+function St.Refuse(id, t)
+    if id then db().refused[id] = t or time() end
+end
+function St.Refused(id) return db().refused[id] ~= nil end
+
 local function dispute(m, why)
     local d = db()
+    if not isLocal(m.src) then St.Refuse(m.id, m.t) end
     table.insert(d.disputes, { t = m.t, id = m.id, src = m.src, why = why })
     while #d.disputes > 50 do table.remove(d.disputes, 1) end
     if not isLocal(m.src) then
@@ -224,9 +232,14 @@ addMatch = function(m, src)
     local d = db()
     if not isLocal(src) then
         if St.Blocked(src) then return false, "blocked" end
+        -- refused before (a friend keeps announcing their version): no second strike, not counted again
+        local rid = R.MatchId(m)
+        if d.refused[rid] then return false, "refused before" end
         local ok, why = R.Plausible(m)
-        if not ok then St.Strike(src, why); return false, why end
-        if not senderPlayed(m, src) then St.Strike(src, "not in the match"); return false, "not in the match" end
+        if not ok then St.Strike(src, why); St.Refuse(rid, m.t); return false, why end
+        if not senderPlayed(m, src) then
+            St.Strike(src, "not in the match"); St.Refuse(rid, m.t); return false, "not in the match"
+        end
         local p, today = peer(src), math.floor((m.t or 0) / 86400)
         if p.day ~= today then p.day, p.count = today, 0 end
         if p.count >= St.DAILY_LIMIT then return false, "daily limit" end
@@ -323,6 +336,58 @@ local function migrate(d)
         d.schema = 2
         print("|cffffd100BattleScore|r data updated to v2: kept Statistics, scores are now rebuilt from match history.")
     end
+    -- v2 -> v3: matches shared by some clients spelled players "Name Surname"; respell them "Name-Surname" so each
+    -- player is one record. Nothing is dropped: a respelled match that is now a copy of one we have is folded into it.
+    if d.schema == 2 then
+        local N, fixed = ns.Util.NormName, 0
+        local matches = {}
+        for oldId, m in pairs(d.matches or {}) do
+            local changed = false
+            for _, p in ipairs(m.players or {}) do
+                local k = N(p.key)
+                if k and k ~= p.key then p.key, changed = k, true end
+            end
+            if m.src and N(m.src) ~= m.src then m.src, changed = N(m.src), true end
+            if m.seen then
+                local seen = {}
+                for s in pairs(m.seen) do seen[N(s) or s] = true end
+                m.seen = seen
+            end
+            if changed then
+                fixed = fixed + 1
+                m.id, m.gk = R.MatchId(m), R.GroupKey(m)
+            end
+            local id = m.id or oldId
+            local o = matches[id]
+            if o then -- the same match twice: keep one, merge who vouched for it (a local copy wins)
+                if isLocal(m.src) and not isLocal(o.src) then m, o = o, m; matches[id] = o end
+                if m.seen then o.seen = o.seen or {}; for s in pairs(m.seen) do o.seen[s] = true end end
+            else
+                matches[id] = m
+            end
+            if id ~= oldId then d.alias = d.alias or {}; d.alias[oldId] = id end
+        end
+        d.matches = matches
+        for _, name in ipairs({ "peers", "stats" }) do
+            local t = d[name]
+            if t then
+                local respell = {}
+                for k in pairs(t) do if N(k) and N(k) ~= k then respell[#respell + 1] = k end end
+                for _, k in ipairs(respell) do
+                    local v, nk = t[k], N(k)
+                    do
+                        t[k] = nil
+                        if not t[nk] then t[nk] = v
+                        elseif name == "peers" then t[nk].strikes = math.max(t[nk].strikes or 0, v.strikes or 0) end
+                    end
+                end
+            end
+        end
+        d.schema = 3
+        if fixed > 0 then
+            print(string.format("|cffffd100BattleScore|r data updated to v3: respelled player names in %d shared matches.", fixed))
+        end
+    end
 end
 
 ns:On("ID_LOADED", function()
@@ -336,6 +401,9 @@ ns:On("ID_LOADED", function()
     d.peers = d.peers or {}       -- [sender] = { strikes, last, day, count }
     d.disputes = d.disputes or {} -- removed conflicting versions (audit, last 50)
     d.alias = d.alias or {}       -- [id] = stored id: the same match read a moment later (ticks after the end)
+    d.refused = d.refused or {}   -- [id] = t: shared versions refused for good
+    local cut = time() - 40 * 86400
+    for id, t in pairs(d.refused) do if t < cut then d.refused[id] = nil end end
     for _, m in pairs(d.matches) do m.gk = m.gk or R.GroupKey(m) end
     d.players = d.players or {}
     importDevSeed(d)

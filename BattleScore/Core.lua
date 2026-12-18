@@ -81,6 +81,15 @@ function ns.Util.Ticker(interval, fn)
     return C_Timer.NewTicker(interval, function() xpcall(fn, onError) end)
 end
 
+--- One spelling for a player: "Name Surname", " Name-Surname " and "Name-Surname" all give "Name-Surname"
+--- (Forever: the realm part is the surname; some clients send it after a space). nil for non-strings.
+function ns.Util.NormName(s)
+    if type(s) ~= "string" then return nil end
+    s = s:match("^%s*(.-)%s*$")
+    if not s:find("-", 1, true) then s = s:gsub("%s+", "-", 1) end
+    return s
+end
+
 --- "Name-Surname" (Forever: the realm part of a name is the surname). nil if secret.
 function ns.Util.FullName(unit)
     local S = ns.Secret
@@ -92,7 +101,7 @@ function ns.Util.FullName(unit)
     if (not realm or realm == "") and unit == "player" and GetNormalizedRealmName then
         realm = S.Str(GetNormalizedRealmName())
     end
-    return (realm and realm ~= "") and (name .. "-" .. realm) or name
+    return ns.Util.NormName((realm and realm ~= "") and (name .. "-" .. realm) or name)
 end
 
 -- SavedVariables

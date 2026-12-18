@@ -114,7 +114,7 @@ end
 do
     local M, ns = setup()
     check(ns.db ~= nil and #M.errors == 0, "loads without errors")
-    check(BattleScoreDB.schema == 2, "fresh install at current schema")
+    check(BattleScoreDB.schema == 3, "fresh install at current schema")
     check(BattleScoreDB.stats["Me-Surname"] and BattleScoreDB.stats["Me-Surname"].g == 34, "own Statistics read at login")
     check(ns.Store.Get("Me-Surname") and ns.Store.Get("Me-Surname").team > 1500, "own score derived")
     check(ns.Stats.Parse("--") == 0 and ns.Stats.Parse("1,234") == 1234 and ns.Stats.Parse(M.secret()) == nil,
@@ -129,7 +129,7 @@ end
 
 do -- v1 -> v2 migration keeps Statistics
     local M = setup({ db = { profile = {}, schema = 1, players = { ["X-Y"] = { seedW = 7, seedG = 10, statT = 5, delta = 3 } } } })
-    check(BattleScoreDB.schema == 2 and BattleScoreDB.stats["X-Y"].g == 10 and BattleScoreDB.players["X-Y"].delta == nil,
+    check(BattleScoreDB.schema == 3 and BattleScoreDB.stats["X-Y"].g == 10 and BattleScoreDB.players["X-Y"].delta == nil,
         "migration v1->v2: Statistics kept, derived values rebuilt")
     check(#M.errors == 0, "migration: no errors")
 end
@@ -224,6 +224,32 @@ do
         "compact: summaries replace matches, same score")
     M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", ch = "friends", m = new }), "WHISPER", "Friend-E")
     check(ns.Store.MatchCount() == 0, "compact: folded match can't be re-added")
+
+    -- only the last month is shared
+    local old = { t = time() - 40 * 86400, map = 1, dur = 900, winner = 0,
+        players = join(team(0, 5, 900, 0, "q"), team(1, 5, 500, 0, "r")) }
+    old.players[1].key = "Friend-B"
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", ch = "friends", m = old }), "WHISPER", "Friend-B")
+    M.advance(1)
+    check(ns.Store.MatchCount() == 0 and not (BattleScoreDB.peers["Friend-B"] and BattleScoreDB.peers["Friend-B"].strikes > 0),
+        "recent: a match older than a month is not taken (no strike)")
+    ns.Store.AddMatch(old, "self")
+    check(#ns.Comm.RecentIds() == 0, "recent: old matches are not offered")
+    -- a refused id is not asked for again
+    BattleScoreDB.refused["bad:1"] = time()
+    M.comm.sent = {}
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "have", ch = "guild", ids = { "bad:1" } }), "GUILD", "Friend-B")
+    M.advance(1)
+    check(#M.comm.sent == 0, "refused: not asked for again")
+    -- nothing runs in a dungeon; it resumes outside
+    IsInInstance = function() return true, "party" end
+    M.comm.sent = {}
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "have", ch = "guild", ids = { "other:9" } }), "GUILD", "Friend-B")
+    M.advance(30)
+    check(#M.comm.sent == 0, "dungeon: sync waits")
+    IsInInstance = function() return false, "none" end
+    M.advance(1)
+    check(#M.comm.sent == 1, "dungeon: sync resumes outside")
 end
 
 
@@ -269,6 +295,12 @@ do -- trust in the mock client
     St.AddMatch(game(10000), "self")
     local ok, why = St.AddMatch(game(10030, 20000), "Ann-1")
     check(not ok and why == "conflict: foreign" and BattleScoreDB.peers["Ann-1"].strikes == 1, "trust: own record wins, sender struck")
+    -- they keep their version and announce it again and again: refused, but never struck twice for it
+    for _ = 1, 4 do St.AddMatch(game(10030, 20000), "Ann-1") end
+    check(BattleScoreDB.peers["Ann-1"].strikes == 1 and not St.Blocked("Ann-1"), "trust: same refused version, one strike only")
+    check(next(BattleScoreDB.refused) ~= nil, "trust: refused id remembered")
+    St.AddMatch(game(5000), "Stranger"); St.AddMatch(game(5000), "Stranger")
+    check(BattleScoreDB.peers.Stranger.strikes == 1, "trust: not-in-match version struck once")
 
     -- two friends disagree: the version giving someone the bigger gain goes, the other stays
     local okA = St.AddMatch(game(20000, 30000), "Ann-2")   -- Ann-1 inflated
@@ -793,9 +825,38 @@ do -- scanner: cached finds reopen a minimized window; minimap right-click resto
     Sc.Click()
     IsInInstance = function() return true, "pvp" end
     M.fire("PLAYER_ENTERING_WORLD", false, false)
-    check(not ns.db.scan.on and not Sc.frame:IsShown(), "scanner: entering a battleground stops it")
+    check(ns.db.scan.on, "scanner: keeps running in a battleground")
+    Sc.Stop()
+    IsInInstance = function() return true, "arena" end
     Sc.Click()
-    check(not ns.db.scan.on, "scanner: can't start inside a battleground")
+    check(not ns.db.scan.on, "scanner: can't start inside an arena")
+    IsInInstance = function() return true, "pvp" end
+    Sc.Click()
+    check(ns.db.scan.on, "scanner: starts inside a battleground")
+    Sc.Stop()
+    IsInInstance = function() return true, "party" end
+    Sc.Click()
+    M.fire("PLAYER_ENTERING_WORLD", false, false)
+    check(not ns.db.scan.on, "scanner: a dungeon stops it")
+    -- inside one battleground each player is read once; outside, a read with no per-BG numbers may be repeated
+    IsInInstance = function() return true, "pvp" end
+    M.fire("PLAYER_ENTERING_WORLD", false, false)
+    M.advance(2)
+    local asked = 0
+    ns.Stats.Request = function() asked = asked + 1; return true end
+    UnitFullName = function(u) if u == "nameplate1" then return "Zed", "Zero" end return "Me", "Surname" end
+    M.unit("nameplate1", { name = "Zed", guid = "Player-1-0309", isPlayer = true })
+    BattleScoreDB.stats["Zed-Zero"] = { w = 0, g = 0, t = time() }
+    Sc.SetOn(true)
+    Sc.Step()
+    check(asked == 0, "scanner: read in this battleground, not again")
+    IsInInstance = function() return false, "none" end
+    M.fire("PLAYER_ENTERING_WORLD", false, false)
+    M.advance(Sc.RETRY + 1)
+    Sc.SetOn(true)
+    Sc.Step()
+    check(asked >= 1, "scanner: outside the battleground it can be read again")
+    Sc.Stop()
     IsInInstance = function() return false, "none" end
     check(#M.errors == 0, "scanner: no errors")
 end
@@ -897,6 +958,50 @@ do -- player browser: the detail panel shows the per-battleground records
     check(plain:find("Warsong Gulch", 1, true) and plain:find("17 / 22", 1, true) and plain:find("77%", 1, true)
         and plain:find("Alterac Valley", 1, true) and plain:find("(40v40)", 1, true), "browser: per-battleground details")
     check(#M.errors == 0, "browser bg line: no errors")
+end
+
+do -- names: "Name Surname" (space, as some clients send it) and "Name-Surname" are one player
+    local M, ns = setup()
+    local N = ns.Util.NormName
+    check(N("Athrana Starcaller") == "Athrana-Starcaller" and N("Athrana-Starcaller") == "Athrana-Starcaller"
+        and N(" Bob ") == "Bob" and N("Лешим Лешим") == "Лешим-Лешим" and N(nil) == nil, "names: one spelling")
+    C_FriendList = { GetFriendInfo = function(n) return n:find("^Friend") and { name = n } or nil end,
+        GetNumFriends = function() return 0 end }
+    ns.db.sync.friends = true
+    -- our own guild message, delivered with the space-form sender, is ignored
+    M.comm.sent = {}
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "have", ch = "guild", ids = { "x:1" } }), "GUILD", "Me Surname")
+    M.advance(1)
+    check(#M.comm.sent == 0, "names: own message with a space-form sender ignored")
+    -- a match whose players are spelled with spaces is stored under the dash spelling
+    local m = { t = time() - 100, map = 1, dur = 900, winner = 0, players = join(team(0, 5, 900, 0, "n"), team(1, 5, 500, 0, "o")) }
+    m.players[2].key, m.players[7].key = "Friend Bee", "Ann Smith"
+    local spelled = ns.Rating.MatchId(m)
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", ch = "friends", m = m }), "WHISPER", "Friend Bee")
+    M.advance(6)
+    local id = next(BattleScoreDB.matches)
+    local s = id and BattleScoreDB.matches[id]
+    check(s and s.src == "Friend-Bee" and s.players[2].key == "Friend-Bee" and ns.Store.Get("Ann-Smith")
+        and not ns.Store.Get("Ann Smith") and BattleScoreDB.peers["Friend-Bee"], "names: shared match respelled")
+    -- announced again under the old spelling: not asked for twice
+    M.comm.sent = {}
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "have", ch = "friends", ids = { spelled } }), "WHISPER", "Friend Bee")
+    M.advance(1)
+    check(BattleScoreDB.alias[spelled] == id and #M.comm.sent == 0, "names: old-spelling id not wanted again")
+    check(#M.errors == 0, "names: no errors")
+end
+
+do -- v2 -> v3 migration respells stored players
+    local m = { t = 1000, map = 1, dur = 900, winner = 0, src = "Ann Smith", seen = { ["Ann Smith"] = true },
+        players = join(team(0, 5, 900, 0, "n"), team(1, 5, 500, 0, "o")) }
+    m.players[1].key = "Ann Smith"
+    local M = setup({ before = function() end, db = { profile = {}, schema = 2, stats = { ["Ann Smith"] = { w = 1, g = 2, t = 0 } },
+        matches = { ["old:id"] = m }, peers = { ["Ann Smith"] = { strikes = 1, day = 0, count = 0 } } } })
+    local id, s = next(BattleScoreDB.matches)
+    check(BattleScoreDB.schema == 3 and s.players[1].key == "Ann-Smith" and s.src == "Ann-Smith" and s.seen["Ann-Smith"]
+        and BattleScoreDB.alias["old:id"] == id and BattleScoreDB.stats["Ann-Smith"] and not BattleScoreDB.stats["Ann Smith"]
+        and BattleScoreDB.peers["Ann-Smith"].strikes == 1, "migration v2->v3: names respelled, nothing lost")
+    check(#M.errors == 0, "migration v3: no errors")
 end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

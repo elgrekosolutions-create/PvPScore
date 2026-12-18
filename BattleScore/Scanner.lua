@@ -49,14 +49,13 @@ local function units()
 end
 
 local function fresh(key)
-    local st = BattleScoreDB.stats[key]
-    return st and st.bg and time() - (st.t or 0) < Scan.FRESH
+    return ns.Stats.Recent(key)
 end
 
---- In a battleground, arena, dungeon, raid or scenario: the scanner doesn't run there.
+--- In an arena, dungeon, raid or scenario: the scanner doesn't run there (battlegrounds are fine, out of combat).
 function Scan.InInstance()
     local inside, kind = IsInInstance()
-    return inside and kind ~= "none" and kind ~= nil
+    return inside and kind ~= "none" and kind ~= nil and kind ~= "pvp"
 end
 
 --- One scan step: note everyone nearby, ask for one player's Statistics. Returns the key asked for, if any.
@@ -180,7 +179,7 @@ ns:On("ID_UPDATED", function()
     Scan.CheckReopen()
 end)
 
--- entering a battleground or dungeon stops the scan
+-- entering an arena or dungeon stops the scan
 local function zoneCheck()
     if ns.db and ns.db.scan.on and Scan.InInstance() then
         Scan.Stop("you entered an instance")
@@ -204,7 +203,7 @@ function Scan.Click()
     elseif ns.db.scan.on then
         Scan.Stop()
     elseif Scan.InInstance() then
-        print("|cffffd100BattleScore|r the scanner doesn't run in battlegrounds or dungeons.")
+        print("|cffffd100BattleScore|r the scanner doesn't run in arenas or dungeons.")
     else
         Scan.SetOn(true)
         Scan:Restore()

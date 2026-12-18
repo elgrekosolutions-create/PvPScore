@@ -13,11 +13,17 @@ under the same box, so a box only ever syncs when both sides ticked it.
 | `want` | WHISPER back | box, up to 10 ids we have neither stored nor folded |
 | `match` | WHISPER | box, t, map, name, dur, winner, players (scoreboard only; receivers compute every rating) |
 Payload: LibSerialize, then LibDeflate, then addon-channel encoding. Nothing is sent in combat.
+Only matches from the **last 30 days** are offered, sent or taken (older ones are ignored, no strike).
+A shared version refused for good (conflict lost, implausible, sender not in it) is remembered in `refused` (pruned
+after 40 days): never asked for again and never struck twice, so an honest friend who keeps their own version and
+announces it again is not blocked.
 
 ## Calm-time job queue (no lag, nothing in combat)
 Every sync step runs as a job on one queue (Comm.Job): encoding and sending, decoding and storing a received
 message, announcing, and the recompute after received matches.
-- Nothing runs in combat (`InCombatLockdown`, `UnitAffectingCombat("player")`) or within **10 s after combat** ends.
+- Nothing runs in combat (`InCombatLockdown`, `UnitAffectingCombat("player")`), within **10 s after combat** ends, or in
+  a dungeon, raid or scenario (battlegrounds and arenas are fine).
+- Encoding (the compression) happens inside the send job, so a reply of 10 matches is 10 spaced jobs, not one spike.
 - At most **one job every 0.15 s**, so a burst of 40 messages spreads over ~6 s instead of one frame.
 - Received matches trigger one batched recompute 5 s after the last one (then waits for calm like the rest).
 - Queue capped at 200 jobs; a job taking > 8 ms is logged with its duration.

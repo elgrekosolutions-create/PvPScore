@@ -42,8 +42,8 @@ end
 
 -- name from the scoreboard -> "Name-Surname"
 local function keyOf(name)
-    name = S.Str(name)
-    if not name then return nil end
+    name = ns.Util.NormName(S.Str(name))
+    if not name or name == "" then return nil end
     if not name:find("-", 1, true) then
         local me = S.Str(UnitName("player"))
         if name == me then return ns.Util.FullName("player") end
