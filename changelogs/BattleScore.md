@@ -1,5 +1,7 @@
 # BattleScore changelog
 
+## Unreleased
+
 ## 0.5.0
 - Names in the player browser, scanner and /bscore now show as in game ("Name Surname" instead of "Name-Surname"); searching with a space works too.
 - Player browser: point at a player to see their details (no click needed). Moving or scrolling quickly doesn't load every player you pass; details load when the cursor rests on one.
