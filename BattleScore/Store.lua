@@ -304,7 +304,9 @@ function St.Recalc()
         -- shared matches only count while at least one unblocked sender vouches for them
         if isLocal(m.src) or support(m) > 0 then list[#list + 1] = m end
     end
-    d.players = R.Recalc(d.stats, d.summaries, list)
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    local enemy = faction == "Alliance" and 0 or faction == "Horde" and 1 or nil -- scoreboard team of the other side
+    d.players = R.Recalc(d.stats, d.summaries, list, enemy)
     ns.Log("store", "recalc: %d matches -> players rebuilt in %.0f ms", #list, (debugprofilestop and debugprofilestop() or 0) - t0)
     ns:Fire("ID_UPDATED")
 end

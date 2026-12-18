@@ -470,7 +470,7 @@ function Scan:InitRow(row, data)
         row.target:SetAttribute("macrotext1", Scan.TargetMacro(data.key))
         row.target.key = data.key
     end
-    row.name:SetText(string.format("|c%s%s|r", classColor(data.class), data.key))
+    row.name:SetText(string.format("|c%s%s|r", classColor(data.class), ns.Util.ShowName(data.key)))
     row.line:SetText(string.format("%s  |cff888888seen %s|r", ns.Display.Line(data.r) or "", ago(data.t)))
     row.bgs:SetText(Scan.BGLine(data.key) or "|cff888888no per-battleground record|r")
 end

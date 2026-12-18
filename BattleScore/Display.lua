@@ -62,6 +62,7 @@ function D.Details(r)
         r.games or 0, r.verified and ", from Statistics" or "", perf, r.pn or 0,
         (r.defs or 0) > 0 and string.format(", defender in %d", r.defs) or "",
         r.tag and "  ? win rate and performance disagree" or "")
+        .. (r.perfOnly and "  (enemy faction: score is match performance only)" or "")
 end
 
 --- Has anything worth drawing?

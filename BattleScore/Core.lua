@@ -90,6 +90,12 @@ function ns.Util.NormName(s)
     return s
 end
 
+--- A stored key as players see it in game: "Name-Surname" -> "Name Surname" (names themselves have no dashes).
+function ns.Util.ShowName(key)
+    if type(key) ~= "string" then return tostring(key) end
+    return (key:gsub("%-", " ", 1))
+end
+
 --- "Name-Surname" (Forever: the realm part of a name is the surname). nil if secret.
 function ns.Util.FullName(unit)
     local S = ns.Secret

@@ -38,7 +38,7 @@ end
 --- Rows for the table (pure data: tested offline).
 function B.Rows(search, filter, sortCol, desc)
     local rows, mine = {}, filter == "mine" and myPlayers() or nil
-    local q = search and search ~= "" and search:lower() or nil
+    local q = search and search ~= "" and search:lower():gsub("%s+", "-") or nil -- "Name Surname" finds "Name-Surname"
     for key, r in pairs(BattleScoreDB.players) do
         local keep = ns.Display.HasData(r)
         if keep and q and not key:lower():find(q, 1, true) then keep = false end
@@ -238,7 +238,7 @@ function B:Build()
     local d = f:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     d:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 2, -10); d:SetPoint("RIGHT", f, "RIGHT", -16, 0)
     d:SetJustifyH("LEFT"); d:SetJustifyV("TOP"); d:SetHeight(210)
-    d:SetText("Click a player for details.")
+    d:SetText("Point at a player for details.")
     self.detail = d
 
     local opt = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
@@ -265,13 +265,17 @@ function B:InitRow(row, data)
         local hl = row:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints(); hl:SetColorTexture(1, 1, 1, 0.08)
         row:SetScript("OnClick", function(s) B:Select(s.data) end)
+        row:SetScript("OnEnter", function(s) B:Hover(s.data) end)
+        row:SetScript("OnLeave", function() B:Hover(nil) end)
     end
     row.data = data
+    -- scrolling under a still cursor gives the hovered row new data without an OnEnter
+    if row.IsMouseOver and row:IsMouseOver() then B:Hover(data) end
     row.meBg:SetShown(data.me == true)
     local r = data.r
     local function num(v) return v and string.format("%d", v + 0.5) or "" end
     local vals = {
-        name = string.format("|c%s%s|r", classColor(r.class), data.key),
+        name = string.format("|c%s%s|r", classColor(r.class), ns.Util.ShowName(data.key)),
         class = r.class and (r.class:sub(1, 1) .. r.class:sub(2):lower()) or "",
         final = ns.Display.ScoreText(r),
         pct = ns.Display.WinText(r) or "",
@@ -283,9 +287,24 @@ function B:InitRow(row, data)
     for i, col in ipairs(B.COLS) do row.cells[i]:SetText(vals[col.id] or "") end
 end
 
+B.HOVER_DELAY = 0.3 -- s the cursor must rest on a row before its details load (fast scrolling loads nothing)
+local hoverGen = 0
+--- Shows data's details once the cursor settles on it; nil (cursor left the list) just cancels the wait.
+function B:Hover(data)
+    hoverGen = hoverGen + 1
+    if not data or (B.shown and B.shown.key == data.key) then return end
+    local gen = hoverGen
+    C_Timer.After(B.HOVER_DELAY, function()
+        if gen == hoverGen and B.frame and B.frame:IsShown() then B:Select(data) end
+    end)
+end
+
 function B:Select(data)
     if not data then return end
-    local lines = { string.format("|cffffd100%s|r  %s", data.key, ns.Display.Line(data.r) or ""), ns.Display.Details(data.r) }
+    hoverGen = hoverGen + 1 -- a click wins over a pending hover
+    B.shown = data
+    local head = string.format("|cffffd100%s|r  %s", ns.Util.ShowName(data.key), ns.Display.Line(data.r) or "")
+    local lines = { head, ns.Display.Details(data.r) }
     local bgs = ns.Scanner.BGDetail(data.key)
     if bgs then lines[#lines + 1] = bgs end
     lines[#lines + 1] = ""
@@ -294,7 +313,7 @@ function B:Select(data)
         lines[#lines + 1] = string.format("%s  %-18s %s   win rate %s   performance %s%s%s", date("%d %b %H:%M", h.t), h.name,
             h.won == nil and "?" or (h.won and "|cff33ff66won|r" or "|cffff5544lost|r"), wr, delta(h.dPerf),
             h.def and "  defender" or "",
-            (h.src ~= "self" and h.src ~= "psh") and ("  |cff888888from " .. tostring(h.src) .. "|r") or "")
+            (h.src ~= "self" and h.src ~= "psh") and ("  |cff888888from " .. ns.Util.ShowName(h.src) .. "|r") or "")
     end
     self.detail:SetText(table.concat(lines, "\n"))
 end

@@ -11,7 +11,7 @@ local _, ns = ...
 local function say(fmt, ...) print("|cffffd100BattleScore|r " .. string.format(fmt, ...)) end
 
 local function show(key, r)
-    say("%s: %s", key, ns.Display.Line(r))
+    say("%s: %s", ns.Util.ShowName(key), ns.Display.Line(r))
     say("   %s", ns.Display.Details(r))
 end
 
@@ -26,7 +26,7 @@ SlashCmdList.BATTLESCORE = function(msg) -- luacheck: ignore 122
         local key = ns.Util.FullName(unit)
         local r = ns.Store.Get(key)
         ns.Log("ui", "/bscore on %s key=%s -> %s", unit, key, r and "score" or "no data")
-        if r then show(key, r) else say("no data for %s yet.", tostring(key)) end
+        if r then show(key, r) else say("no data for %s yet.", ns.Util.ShowName(key)) end
     elseif cmd == "info" then
         local n, f, p = 0, 0, 0
         for _ in pairs(d.players) do n = n + 1 end
@@ -70,7 +70,7 @@ SlashCmdList.BATTLESCORE = function(msg) -- luacheck: ignore 122
         ns.Comm.Announce()
         say("announced your recent matches.")
     else
-        local q, found = msg:lower(), 0
+        local q, found = msg:lower():gsub("%s+", "-"), 0
         local pat = "^" .. q:gsub("%p", "%%%0")
         for key, r in pairs(d.players) do
             if key:lower():find(pat) then

@@ -366,8 +366,10 @@ end
 
 --- Recomputes every player from scratch. Disputed matches (m.disputed) are skipped.
 -- stats[key] = { w, g, t } (Statistics read at time t), summaries as above, matches = array of match records.
--- Returns players[key] = { team, perf, final, wins, games, pn, defs, verified, tag }
-function R.Recalc(stats, summaries, matches)
+-- enemy = the other faction's scoreboard team (0 Horde, 1 Alliance), or nil. Its players' Statistics can never be
+-- read, so their win rate rests on a game or two: their score is their match performance alone (perfOnly).
+-- Returns players[key] = { team, perf, final, wins, games, pn, defs, verified, tag, perfOnly }
+function R.Recalc(stats, summaries, matches, enemy)
     stats = stats or {}
     local acc = {}
     local function A(k)
@@ -397,6 +399,7 @@ function R.Recalc(stats, summaries, matches)
             if sc and weight > 0 then
                 local a = A(p.key)
                 a.class, a.last = p.class or a.class, math.max(a.last, m.t or 0)
+                if (m.t or 0) >= (a.sideT or 0) then a.side, a.sideT = p.team, m.t or 0 end
                 if weight > 0 and (m.winner == 0 or m.winner == 1) and counts(stats[p.key], m.t) then
                     local won = p.team == m.winner
                     a.games = a.games + 1
@@ -416,7 +419,9 @@ function R.Recalc(stats, summaries, matches)
         for key, b in pairs(stally) do R.Tally(a.bg, key, b.w, b.g) end
         local team = R.TeamRatingBG(a.bg)
         local perf, pn, defs = R.PerfRating(a.entries, R.PerfPrior(team, games))
-        out[k] = { team = team, perf = perf, final = R.Final(team, perf), wins = wins, games = games, pn = pn,
+        local perfOnly = enemy ~= nil and a.side == enemy and not st and pn > 0
+        out[k] = { team = team, perf = perf, final = perfOnly and perf or R.Final(team, perf), wins = wins, games = games, pn = pn,
+            perfOnly = perfOnly or nil,
             pct = games > 0 and wins / games or nil, class = a.class or (st and st.class),
             last = a.last > 0 and a.last or (st and st.t) or nil,
             tier = R.Tier(perf), est = pn == 0 or nil,

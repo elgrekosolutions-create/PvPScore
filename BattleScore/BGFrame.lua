@@ -23,7 +23,7 @@ function BG.Summary()
     for i = 1, n do
         local ok, s = S.Call(C_PvP.GetScoreInfo, i)
         if ok and type(s) == "table" then
-            local t, name = S.Num(s.faction), S.Str(s.name)
+            local t, name = S.Num(s.faction), ns.Util.NormName(S.Str(s.name))
             local tm = teams[t]
             if tm and name then
                 tm.n = tm.n + 1
@@ -53,7 +53,7 @@ function BG.Text(teams)
         for _, p in ipairs(tm.top) do top[#top + 1] = string.format("%s %s", p.key:match("^[^%-]+"), R.Colored(p.final)) end
         lines[#lines + 1] = string.format("%s  avg %s  |cff888888(%d/%d known)|r", TEAM_NAME[t],
             tm.avg and R.Colored(tm.avg) or "-", tm.known, tm.n)
-        if #top > 0 then lines[#lines + 1] = "   " .. table.concat(top, ", ") end
+        if #top > 0 then lines[#lines + 1] = "   |cff888888best:|r " .. table.concat(top, ", ") end
     end
     return table.concat(lines, "\n")
 end

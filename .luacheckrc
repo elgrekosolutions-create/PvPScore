@@ -10,7 +10,7 @@ local wow = {
     "C_DamageMeter", "Enum", "Settings", "GameTooltip", "GetTime", "time", "date", "debugstack", "debugprofilestop",
     "strsplit", "wipe", "tinsert", "bit", "issecretvalue", "InCombatLockdown", "GetBuildInfo",
     "UnitHealth", "UnitHealthMax", "UnitName", "UnitFullName", "GetNormalizedRealmName", "UnitGUID", "UnitLevel",
-    "UnitClass", "UnitExists", "UnitIsPlayer", "UnitCanAttack", "UnitAffectingCombat", "IsInGroup", "IsInRaid",
+    "UnitClass", "UnitFactionGroup", "UnitExists", "UnitIsPlayer", "UnitCanAttack", "UnitAffectingCombat", "IsInGroup", "IsInRaid",
     "IsInInstance", "SlashCmdList", "RAID_CLASS_COLORS",
 }
 read_globals = wow

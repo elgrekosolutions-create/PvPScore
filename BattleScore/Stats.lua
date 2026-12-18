@@ -20,6 +20,8 @@ local GAP = 1.5
 
 local pending      -- { key, guid, t, unit }
 local bgStart      -- time() we entered the current battleground, nil outside one
+local asked = {}   -- [key] = GetTime() of the last request: hovering someone again doesn't re-read them
+Stats.RETRY = 60
 
 --- Read recently enough not to ask again: good numbers younger than REFRESH, or anything read in this battleground.
 function Stats.Recent(key)
@@ -92,6 +94,7 @@ function Stats.Request(unit, why)
     local st = BattleScoreDB.stats[key]
     if st and class and st.class ~= class then ns.Store.SetClass(key, class) end
     if Stats.Recent(key) then return true end
+    if GetTime() - (asked[key] or -1e9) < Stats.RETRY then return true end
     local now = GetTime()
     if pending and now - pending.t < TIMEOUT then
         ns.Log("stats", "%s %s: busy with %s", why, key, pending.key); return
@@ -102,6 +105,7 @@ function Stats.Request(unit, why)
     if CanInspect and not S.Bool(CanInspect(unit)) then ns.Log("stats", "%s %s: out of inspect range", why, key); return end
     local guid = S.Str(UnitGUID(unit))
     pending, lastRequest = { key = key, guid = guid, t = now, unit = unit, why = why, class = class }, now
+    asked[key] = now
     if ClearAchievementComparisonUnit then ClearAchievementComparisonUnit() end
     local ok, err = S.Call(SetAchievementComparisonUnit, unit)
     ns.Log("stats", "%s: requested Statistics for %s (%s)%s", why, key, unit, ok and "" or (" FAILED " .. tostring(err)))
@@ -120,7 +124,7 @@ ns:On("INSPECT_ACHIEVEMENT_READY", function(guid)
     pending = nil
     local played, won, bg = Stats.ReadWith(GetComparisonStatistic)
     if ClearAchievementComparisonUnit then ClearAchievementComparisonUnit() end
-    store(p.key, played, won, bg, "compared", p.why == "scan")
+    store(p.key, played, won, bg, "compared", true) -- recompute batched: reads can come every 1.5 s
     ns.Store.SetClass(p.key, p.class)
 end)
 

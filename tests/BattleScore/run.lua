@@ -434,7 +434,7 @@ do -- options table, browser rows, bg panel, question mark
     C_PvP = { GetScoreInfo = function(i) return board[i] end }
     local teams = ns.BGFrame.Summary()
     check(teams[1].known == 1 and teams[0].known == 1 and teams[0].n == 2, "bg panel: team summary")
-    check(ns.BGFrame.Text(teams):find("avg"), "bg panel: text")
+    check(ns.BGFrame.Text(teams):find("avg") and ns.BGFrame.Text(teams):find("best:"), "bg panel: text, top players labelled")
 
     local r = { final = 1500, team = 1100, perf = 1900, pct = 0.4, tier = "B", games = 10, pn = 5, tag = "underdog" }
     check(ns.Display.Line(r):find("%?") and not ns.Display.Line(r):find("Underdog"), "tags: shown as a question mark")
@@ -1002,6 +1002,79 @@ do -- v2 -> v3 migration respells stored players
         and BattleScoreDB.alias["old:id"] == id and BattleScoreDB.stats["Ann-Smith"] and not BattleScoreDB.stats["Ann Smith"]
         and BattleScoreDB.peers["Ann-Smith"].strikes == 1, "migration v2->v3: names respelled, nothing lost")
     check(#M.errors == 0, "migration v3: no errors")
+end
+
+do -- Statistics reads: hovering the same player again within a minute doesn't re-read; recompute is batched
+    local M, ns = setup()
+    local calls, recalcs = 0, 0
+    SetAchievementComparisonUnit = function() calls = calls + 1 end
+    ClearAchievementComparisonUnit = function() end
+    GetComparisonStatistic = function() return "--" end
+    M.unit("mouseover", { name = "Chad", guid = "Player-1-0501", isPlayer = true })
+    UnitFullName = function(u) if u == "mouseover" then return "Chad", "Guard" end return "Me", "Surname" end
+    local realRecalc = ns.Store.Recalc
+    ns.Store.Recalc = function() recalcs = recalcs + 1; realRecalc() end
+    ns.Stats.Request("mouseover", "mouseover")
+    M.fire("INSPECT_ACHIEVEMENT_READY", "Player-1-0501")
+    check(calls == 1 and recalcs == 0 and BattleScoreDB.stats["Chad-Guard"], "stats: read stored, recompute not immediate")
+    M.advance(ns.Store.BATCH + 1)
+    check(recalcs == 1, "stats: one batched recompute")
+    M.advance(10)
+    ns.Stats.Request("mouseover", "mouseover")
+    check(calls == 1, "stats: hovered again within a minute, not re-read")
+    M.advance(ns.Stats.RETRY)
+    ns.Stats.Request("mouseover", "mouseover")
+    check(calls == 2, "stats: a 0/0 read outside a battleground is re-read after a minute")
+    ns.Store.Recalc = realRecalc
+    SetAchievementComparisonUnit, ClearAchievementComparisonUnit, GetComparisonStatistic = nil, nil, nil
+    check(#M.errors == 0, "stats reads: no errors")
+end
+
+do -- battleground panel: off by default; installs that had it on are switched off once, then the option rules
+    local M, ns = setup()
+    check(ns.db.bgframe.enabled == false, "bg panel: off on a fresh install")
+    local M2, ns2 = setup({ db = { profile = { bgframe = { enabled = true, point = "TOP", x = 0, y = -140 } } } })
+    check(ns2.db.bgframe.enabled == false and ns2.db.bgframe.offOnce, "bg panel: switched off once for older installs")
+    local M3, ns3 = setup({ db = { profile = { bgframe = { enabled = true, offOnce = true, point = "TOP", x = 0, y = -140 } } } })
+    check(ns3.db.bgframe.enabled == true, "bg panel: ticking it on sticks")
+    check(#M.errors + #M2.errors + #M3.errors == 0, "bg panel default: no errors")
+end
+
+do -- enemy faction: score is match performance only (their Statistics can't be read)
+    local R = dofile("BattleScore/Rating.lua")
+    local m = { t = 100, map = 1, dur = 900, winner = 1, players = join(team(0, 5, 900, 0, "h"), team(1, 5, 300, 0, "a")) }
+    local both = R.Recalc({}, {}, { m }, 0)
+    local h, a = both.h1, both.a1
+    check(h.perfOnly and h.final == h.perf, "enemy: final = performance")
+    check(not a.perfOnly and a.final == R.Final(a.team, a.perf), "enemy: own side unchanged")
+    local withStats = R.Recalc({ h1 = { w = 5, g = 10, t = 0 } }, {}, { m }, 0)
+    check(not withStats.h1.perfOnly, "enemy: Statistics known (switched faction?) -> normal score")
+    check(not R.Recalc({}, {}, { m }).h1.perfOnly, "enemy: unknown faction -> normal score")
+end
+
+do -- browser: details follow the hovered row once the cursor settles; fast scrolling loads nothing
+    local M, ns = setup()
+    local B = ns.Browser
+    B.frame = { IsShown = function() return true end }
+    local shown = {}
+    B.detail = { SetText = function(_, s) shown[#shown + 1] = s end }
+    BattleScoreDB.stats["Ann-A"] = { w = 5, g = 10, t = 1 }
+    BattleScoreDB.stats["Bob-B"] = { w = 2, g = 10, t = 1 }
+    ns.Store.Recalc()
+    local ann, bob = { key = "Ann-A", r = ns.Store.Get("Ann-A") }, { key = "Bob-B", r = ns.Store.Get("Bob-B") }
+    B:Hover(ann); M.advance(0.1); B:Hover(bob); M.advance(0.1); B:Hover(ann); M.advance(0.1); B:Hover(bob)
+    check(#shown == 0, "hover: nothing loaded while moving")
+    M.advance(B.HOVER_DELAY + 0.1)
+    check(#shown == 1 and shown[1]:find("Bob B", 1, true), "hover: settled row loaded once")
+    B:Hover(bob); M.advance(1)
+    check(#shown == 1, "hover: same player not reloaded")
+    B:Hover(ann); B:Hover(nil); M.advance(1)
+    check(#shown == 1, "hover: leaving the list cancels")
+    B:Select(ann)
+    check(#shown == 2 and shown[2]:find("Ann A", 1, true), "hover: click shows at once")
+    check(ns.Util.ShowName("Athrana-Starcaller") == "Athrana Starcaller" and ns.Util.ShowName("Bob") == "Bob", "names: shown with a space")
+    check(#B.Rows("ann a", "all") == 1, "names: search with a space finds the player")
+    check(#M.errors == 0, "hover: no errors")
 end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

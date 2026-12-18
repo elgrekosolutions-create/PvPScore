@@ -7,7 +7,7 @@ ns.Config = C
 
 C.DEFAULTS = {
     tooltip = { enabled = true, mode = "short" },          -- "short": one line; "wide": score line + split line
-    bgframe = { enabled = true, point = "TOP", x = 0, y = -140 },
+    bgframe = { enabled = false, offOnce = true, point = "TOP", x = 0, y = -140 }, -- off unless ticked in options
     sync = { party = true, friends = false, guild = true, bg = false },
     colors = { scheme = "gearscore", winrate = true, tier = true },
     minimap = { shown = true, angle = 200 },
@@ -36,6 +36,8 @@ function C:Set(path, v)
 end
 
 ns:On("ID_LOADED", function()
+    -- 0.4: the battleground panel became opt-in; switch it off once for installs that had it on by default
+    if type(ns.db.bgframe) == "table" and not ns.db.bgframe.offOnce then ns.db.bgframe.enabled = false end
     ns.Util.Merge(ns.db, C.DEFAULTS)
     -- v0.1 kept one sharing switch at BattleScoreDB.share; "off" turns every sync box off
     if BattleScoreDB.share == false then
