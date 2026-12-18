@@ -1,5 +1,7 @@
 # BattleScore changelog
 
+## Unreleased
+
 ## 0.4.0
 - Sync: a friend whose version of a match differs from yours is no longer struck again every time they announce it (this could block an honest friend after three announces).
 - Sync only shares matches from the last month.
