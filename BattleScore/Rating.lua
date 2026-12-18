@@ -425,7 +425,7 @@ function R.Recalc(stats, summaries, matches, enemy)
             pct = games > 0 and wins / games or nil, class = a.class or (st and st.class),
             last = a.last > 0 and a.last or (st and st.t) or nil,
             tier = R.Tier(perf), est = pn == 0 or nil,
-            defs = defs, verified = st ~= nil or nil, tag = pn >= 3 and R.Tag(team, perf) or nil }
+            defs = defs, verified = st ~= nil or nil, sharedBy = st and st.src or nil, tag = pn >= 3 and R.Tag(team, perf) or nil }
     end
     return out
 end

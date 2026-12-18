@@ -13,7 +13,7 @@ local R = ns.Rating
 local St = {}
 ns.Store = St
 
-St.SCHEMA = 3
+St.SCHEMA = 4
 St.MAX_MATCHES = 300 -- full match records kept; older ones are folded
 
 local function db() return BattleScoreDB end
@@ -30,6 +30,38 @@ function St.SetStats(key, wins, games, bg, later)
     db().stats[key] = { w = math.min(wins or 0, games), g = games, t = time(), bg = bg and next(bg) and bg or nil,
         class = old and old.class or nil }
     if later then St.RecalcSoon() else St.Recalc() end
+end
+
+--- Statistics someone else read (src = their name). Our own read always wins; a shared entry only replaces an older
+--- shared one. Shared entries never count as read (Stats.Recent), so the real read still happens when we can.
+-- e = { k = key, w, g, t, bg = { wsg = {w, g}, ... } }. Returns true if stored.
+local BG_KEYS = { wsg = true, ab = true, av = true, di = true }
+local function count(v) return type(v) == "number" and v >= 0 and v <= 100000 and v == math.floor(v) end
+function St.AddSharedStats(e, src)
+    if type(e) ~= "table" or type(src) ~= "string" then return false end
+    local key = ns.Util.NormName(e.k)
+    if not key or #key < 2 or #key > 48 or key == ns.Util.FullName("player") then return false end
+    local w, g, t = e.w, e.g, e.t
+    if not (count(w) and count(g) and w <= g and g > 0) then return false end
+    if type(t) ~= "number" or t > time() + 3600 then return false end
+    local bg
+    if e.bg ~= nil then
+        if type(e.bg) ~= "table" then return false end
+        bg = {}
+        for name, b in pairs(e.bg) do
+            if not (BG_KEYS[name] and type(b) == "table" and count(b.w) and count(b.g) and b.w <= b.g and b.g <= g) then
+                return false
+            end
+            if b.g > 0 then bg[name] = { w = b.w, g = b.g } end
+        end
+        if not next(bg) then bg = nil end
+    end
+    local old = db().stats[key]
+    if old and not old.src then return false end            -- we read it ourselves
+    if old and (old.t or 0) >= t then return false end      -- we already have a newer shared one
+    if old and g < (old.g or 0) then return false end       -- games played never go down
+    db().stats[key] = { w = w, g = g, t = t, bg = bg, src = src, class = old and old.class or nil }
+    return true
 end
 
 St.BATCH = 3 -- seconds: scanner reads within this window share one recompute
@@ -75,10 +107,16 @@ local function peer(sender)
     return p
 end
 
+--- One strike per KIND of problem per sender: a batch of matches failing the same check (or a bug on either side
+--- repeating in a loop) counts once. Blocking takes MAX_STRIKES different kinds of bad data.
 function St.Strike(sender, reason)
     if not sender then return end
-    ns.Log("comm", "strike for %s: %s", sender, reason)
     local p = peer(sender)
+    local kind = tostring(reason):gsub("%s*%b()", "")
+    p.kinds = p.kinds or {}
+    if p.kinds[kind] then ns.Log("comm", "%s: %s again, no new strike", sender, kind); return end
+    p.kinds[kind] = true
+    ns.Log("comm", "strike for %s: %s", sender, reason)
     p.strikes, p.last = p.strikes + 1, reason
 end
 
@@ -238,7 +276,7 @@ addMatch = function(m, src)
         local ok, why = R.Plausible(m)
         if not ok then St.Strike(src, why); St.Refuse(rid, m.t); return false, why end
         if not senderPlayed(m, src) then
-            St.Strike(src, "not in the match"); St.Refuse(rid, m.t); return false, "not in the match"
+            return false, "not in the match" -- ignored, no strike: more likely a name quirk than an attack
         end
         local p, today = peer(src), math.floor((m.t or 0) / 86400)
         if p.day ~= today then p.day, p.count = today, 0 end
@@ -388,6 +426,21 @@ local function migrate(d)
         d.schema = 3
         if fixed > 0 then
             print(string.format("|cffffd100BattleScore|r data updated to v3: respelled player names in %d shared matches.", fixed))
+        end
+    end
+    -- v3 -> v4: before 0.4 a sender named "Name Surname" was never found in their own match ("Name-Surname"), so
+    -- honest friends were struck ("not in the match") and their matches refused. Forgive those strikes and let the
+    -- refused matches in again (each is checked again when it arrives).
+    if d.schema == 3 then
+        local forgiven = 0
+        for _, p in pairs(d.peers or {}) do
+            if p.last == "not in the match" and (p.strikes or 0) > 0 then p.strikes, p.last = 0, nil; forgiven = forgiven + 1 end
+        end
+        d.refused = {}
+        d.schema = 4
+        if forgiven > 0 then
+            print(string.format("|cffffd100BattleScore|r data updated to v4: forgave %d friend(s) wrongly blocked by a name bug.",
+                forgiven))
         end
     end
 end

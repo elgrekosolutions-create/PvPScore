@@ -114,7 +114,7 @@ end
 do
     local M, ns = setup()
     check(ns.db ~= nil and #M.errors == 0, "loads without errors")
-    check(BattleScoreDB.schema == 3, "fresh install at current schema")
+    check(BattleScoreDB.schema == 4, "fresh install at current schema")
     check(BattleScoreDB.stats["Me-Surname"] and BattleScoreDB.stats["Me-Surname"].g == 34, "own Statistics read at login")
     check(ns.Store.Get("Me-Surname") and ns.Store.Get("Me-Surname").team > 1500, "own score derived")
     check(ns.Stats.Parse("--") == 0 and ns.Stats.Parse("1,234") == 1234 and ns.Stats.Parse(M.secret()) == nil,
@@ -129,7 +129,7 @@ end
 
 do -- v1 -> v2 migration keeps Statistics
     local M = setup({ db = { profile = {}, schema = 1, players = { ["X-Y"] = { seedW = 7, seedG = 10, statT = 5, delta = 3 } } } })
-    check(BattleScoreDB.schema == 3 and BattleScoreDB.stats["X-Y"].g == 10 and BattleScoreDB.players["X-Y"].delta == nil,
+    check(BattleScoreDB.schema == 4 and BattleScoreDB.stats["X-Y"].g == 10 and BattleScoreDB.players["X-Y"].delta == nil,
         "migration v1->v2: Statistics kept, derived values rebuilt")
     check(#M.errors == 0, "migration: no errors")
 end
@@ -176,7 +176,10 @@ do
     ns.Comm.Announce()
     M.advance(1)
     local dists = {}
-    for _, s in ipairs(M.comm.sent) do dists[s.dist] = ns.Comm.Decode(s.text) end
+    for _, s in ipairs(M.comm.sent) do
+        local msg = ns.Comm.Decode(s.text)
+        if msg and msg.op == "have" then dists[s.dist] = msg end
+    end
     check(dists.GUILD and dists.GUILD.op == "have" and dists.GUILD.ch == "guild", "sync: announce to guild with its box")
     check(dists.WHISPER and dists.WHISPER.ch == "friends", "sync: announce to online friends")
     local id = next(BattleScoreDB.matches)
@@ -289,7 +292,8 @@ do -- trust in the mock client
         return m
     end
     check(not St.AddMatch(game(5000), "Stranger"), "trust: sender must have played in the match")
-    check(BattleScoreDB.peers.Stranger.strikes == 1, "trust: strike recorded")
+    check(not (BattleScoreDB.peers.Stranger and BattleScoreDB.peers.Stranger.strikes > 0) and not St.Refused(ns.Rating.MatchId(game(5000))),
+        "trust: not in the match -> ignored, no strike, not refused")
 
     -- own record beats a friend's different version of the same game
     St.AddMatch(game(10000), "self")
@@ -300,7 +304,7 @@ do -- trust in the mock client
     check(BattleScoreDB.peers["Ann-1"].strikes == 1 and not St.Blocked("Ann-1"), "trust: same refused version, one strike only")
     check(next(BattleScoreDB.refused) ~= nil, "trust: refused id remembered")
     St.AddMatch(game(5000), "Stranger"); St.AddMatch(game(5000), "Stranger")
-    check(BattleScoreDB.peers.Stranger.strikes == 1, "trust: not-in-match version struck once")
+    check(not (BattleScoreDB.peers.Stranger and BattleScoreDB.peers.Stranger.strikes > 0), "trust: not-in-match never struck")
 
     -- two friends disagree: the version giving someone the bigger gain goes, the other stays
     local okA = St.AddMatch(game(20000, 30000), "Ann-2")   -- Ann-1 inflated
@@ -334,7 +338,9 @@ do -- trust in the mock client
     check(ok6 == false, "tolerance: a different killing blow count is a real conflict")
 
     -- three strikes = blocked, their matches stop counting
-    St.Strike("Bob-5"); St.Strike("Bob-5"); St.Strike("Bob-5")
+    St.Strike("Bob-5", "duration"); St.Strike("Bob-5", "duration"); St.Strike("Bob-5", "kills (x)"); St.Strike("Bob-5", "kills (y)")
+    check(BattleScoreDB.peers["Bob-5"].strikes == 2 and not St.Blocked("Bob-5"), "trust: the same kind of problem strikes once")
+    St.Strike("Bob-5", "malformed")
     check(St.Blocked("Bob-5") and not St.AddMatch(game(40000), "Bob-5"), "trust: blocked after 3 strikes")
     check(#M.errors == 0, "trust: no errors")
 end
@@ -998,7 +1004,7 @@ do -- v2 -> v3 migration respells stored players
     local M = setup({ before = function() end, db = { profile = {}, schema = 2, stats = { ["Ann Smith"] = { w = 1, g = 2, t = 0 } },
         matches = { ["old:id"] = m }, peers = { ["Ann Smith"] = { strikes = 1, day = 0, count = 0 } } } })
     local id, s = next(BattleScoreDB.matches)
-    check(BattleScoreDB.schema == 3 and s.players[1].key == "Ann-Smith" and s.src == "Ann-Smith" and s.seen["Ann-Smith"]
+    check(BattleScoreDB.schema == 4 and s.players[1].key == "Ann-Smith" and s.src == "Ann-Smith" and s.seen["Ann-Smith"]
         and BattleScoreDB.alias["old:id"] == id and BattleScoreDB.stats["Ann-Smith"] and not BattleScoreDB.stats["Ann Smith"]
         and BattleScoreDB.peers["Ann-Smith"].strikes == 1, "migration v2->v3: names respelled, nothing lost")
     check(#M.errors == 0, "migration v3: no errors")
@@ -1075,6 +1081,83 @@ do -- browser: details follow the hovered row once the cursor settles; fast scro
     check(ns.Util.ShowName("Athrana-Starcaller") == "Athrana Starcaller" and ns.Util.ShowName("Bob") == "Bob", "names: shown with a space")
     check(#B.Rows("ann a", "all") == 1, "names: search with a space finds the player")
     check(#M.errors == 0, "hover: no errors")
+end
+
+do -- v3 -> v4: friends struck by the old name bug are forgiven; real strikes stay
+    local M = setup({ db = { profile = {}, schema = 3, matches = {}, refused = { ["a:1"] = time() },
+        peers = { ["Athrana-Starcaller"] = { strikes = 3, last = "not in the match", day = 0, count = 0 },
+                  ["Cheat-Er"] = { strikes = 3, last = "implausible", day = 0, count = 0 } } } })
+    local d = BattleScoreDB
+    check(d.schema == 4 and d.peers["Athrana-Starcaller"].strikes == 0, "migration v4: name-bug strikes forgiven")
+    check(d.peers["Cheat-Er"].strikes == 3 and next(d.refused) == nil, "migration v4: real strikes kept, refused list cleared")
+    check(#M.errors == 0, "migration v4: no errors")
+end
+
+do -- a sender whose name arrives as "Name Surname" is found in their own match ("Name-Surname"): no strike
+    local M, ns = setup()
+    ns.db.sync.friends = true
+    C_FriendList = { GetFriendInfo = function(n) return n:find("^Friend") and { name = n } or nil end, GetNumFriends = function() return 0 end }
+    local m = { t = time() - 100, map = 1, dur = 900, winner = 0, players = join(team(0, 5, 900, 0, "n"), team(1, 5, 500, 0, "o")) }
+    m.players[3].key = "Friend-Dash"
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "match", ch = "friends", m = m }), "WHISPER", "Friend Dash")
+    M.advance(6)
+    check(ns.Store.MatchCount() == 1 and (BattleScoreDB.peers["Friend-Dash"].strikes or 0) == 0, "names: space-form sender, dash-form key: accepted")
+    check(#M.errors == 0, "names sender: no errors")
+end
+
+do -- shared Statistics: anyone's, our own read wins, shared entries are still read for real
+    local M, ns = setup()
+    local St, d = ns.Store, BattleScoreDB
+    ns.db.sync.friends = true
+    C_FriendList = { GetFriendInfo = function(n) return n:find("^Friend") and { name = n } or nil end, GetNumFriends = function() return 0 end }
+    d.stats["Own-Read"] = { w = 10, g = 20, t = time() - 50 }
+    local s = {
+        { k = "Wut Faces", w = 300, g = 400, t = time() - 100, bg = { wsg = { w = 100, g = 120 }, av = { w = 50, g = 90 } } },
+        { k = "Own-Read", w = 99, g = 100, t = time() },                      -- we read them ourselves: ignored
+        { k = "Bad-One", w = 5, g = 3, t = time() },                          -- more wins than games
+        { k = "Bad-Two", w = 1, g = 3, t = time(), bg = { wsg = { w = 1, g = 9 } } }, -- a BG with more games than the total
+        { k = "Old-One", w = 1, g = 3, t = time() - 40 * 86400 },            -- older than a month
+        { k = "Me Surname", w = 1, g = 3, t = time() },                       -- about us
+    }
+    M.deliver(ns.Comm.PREFIX, ns.Comm.Encode({ v = 1, op = "stats", ch = "friends", s = s }), "WHISPER", "Friend Ann")
+    M.advance(7)
+    local w = d.stats["Wut-Faces"]
+    check(w and w.g == 400 and w.src == "Friend-Ann" and w.bg.wsg.g == 120, "shared stats: stored under the dash spelling")
+    check(d.stats["Own-Read"].g == 20 and not d.stats["Own-Read"].src, "shared stats: our own read wins")
+    check(not d.stats["Bad-One"] and not d.stats["Bad-Two"] and not d.stats["Old-One"], "shared stats: bad and old entries refused")
+    check(d.stats["Me-Surname"] == nil or not d.stats["Me-Surname"].src, "shared stats: nothing about us")
+    local r = St.Get("Wut-Faces")
+    check(r and r.games == 400 and r.sharedBy == "Friend-Ann" and ns.Display.Details(r):find("shared by Friend Ann", 1, true),
+        "shared stats: counted and marked as shared")
+    check(not ns.Stats.Recent("Wut-Faces"), "shared stats: still read for real")
+    -- an older shared copy doesn't replace a newer one; fewer games never replace more
+    St.AddSharedStats({ k = "Wut-Faces", w = 1, g = 2, t = time() - 1000 }, "Friend-Bob")
+    St.AddSharedStats({ k = "Wut-Faces", w = 1, g = 2, t = time() }, "Friend-Bob")
+    check(d.stats["Wut-Faces"].g == 400, "shared stats: older or shrinking copies ignored")
+    -- our real read replaces it
+    St.SetStats("Wut-Faces", 310, 410, { wsg = { w = 101, g = 121 } })
+    check(not d.stats["Wut-Faces"].src and St.Get("Wut-Faces").sharedBy == nil, "shared stats: a real read replaces the shared one")
+    St.AddSharedStats({ k = "Wut-Faces", w = 999, g = 1000, t = time() + 10 }, "Friend-Bob")
+    check(d.stats["Wut-Faces"].g == 410, "shared stats: never replace a real read")
+    -- what we send: only our own reads from the last month, never shared ones
+    d.stats["Shared-Only"] = { w = 1, g = 2, t = time(), src = "Friend-Ann" }
+    local keys = {}
+    for _, e in ipairs(ns.Comm.StatsList()) do keys[e.k] = true end
+    check(keys["Wut-Faces"] and keys["Own-Read"] and not keys["Shared-Only"], "shared stats: only first-hand reads are sent")
+    check(#M.errors == 0, "shared stats: no errors")
+end
+
+do -- a full Statistics batch fits in one message
+    local M, ns = setup()
+    for i = 1, ns.Comm.STATS_MAX + 30 do
+        BattleScoreDB.stats["Player" .. i .. "-Longsurname" .. i] = { w = 1234 + i, g = 2345 + i, t = time() - i,
+            bg = { wsg = { w = 300 + i, g = 600 }, ab = { w = 200, g = 400 + i }, av = { w = 100 + i, g = 900 }, di = { w = 50, g = 80 + i } } }
+    end
+    local list = ns.Comm.StatsList()
+    local size = #ns.Comm.Encode({ v = 1, op = "stats", ch = "guild", s = list })
+    print("    stats batch: " .. #list .. " entries, " .. size .. " bytes")
+    check(#list == ns.Comm.STATS_MAX and size < ns.Comm.LIMITS.maxBytes, "shared stats: full batch under the size limit")
+    check(#M.errors == 0, "stats batch: no errors")
 end
 print(string.format("%d passed, %d failed", passed, failures))
 if failures > 0 then os.exit(1) end

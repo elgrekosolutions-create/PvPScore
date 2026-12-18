@@ -6,6 +6,8 @@
 --   "have"  { ch, ids = recent match ids }   -> PARTY/RAID, GUILD, INSTANCE_CHAT, or WHISPER to online friends
 --   "want"  { ch, ids = ids we don't have }  -> WHISPER back
 --   "match" { ch, m = match record }         -> WHISPER; validated by Store.AddMatch, then recomputed
+--   "stats" { ch, s = { {k, w, g, t, bg}, ... } } -> with "have": Statistics we read ourselves (last month, newest
+--            first). Store.AddSharedStats: our own reads always win, and shared ones are still read for real.
 -- Matches carry the scoreboard only; the receiver computes every rating itself. Trust rules: Store.lua.
 local _, ns = ...
 
@@ -16,6 +18,7 @@ Comm.PREFIX = "BattleScore1"
 Comm.PROTOCOL = 1
 Comm.CHANNELS = { "party", "friends", "guild", "bg" }
 local HAVE_MAX, SEND_MAX, FRIENDS_MAX = 40, 10, 25
+Comm.STATS_MAX = 120 -- Statistics entries per announce
 Comm.RECENT = 30 * 86400 -- only matches from the last month are shared (offered, sent or taken)
 local function recent(t) return type(t) == "number" and t >= time() - Comm.RECENT end
 -- Receive limits (anyone can send addon messages: assume a bad actor). A real match message is ~2-6 KB.
@@ -177,22 +180,41 @@ local function onlineFriends()
     return out
 end
 
---- Tells every ticked group which matches we have.
+--- Statistics we read ourselves in the last month, newest first (shared ones are never passed on).
+function Comm.StatsList()
+    local list = {}
+    for k, st in pairs(BattleScoreDB.stats) do
+        if not st.src and (st.g or 0) > 0 and recent(st.t) then list[#list + 1] = { k = k, st = st } end
+    end
+    table.sort(list, function(a, b) return a.st.t > b.st.t end)
+    local out = {}
+    for i = 1, math.min(Comm.STATS_MAX, #list) do
+        local e = list[i]
+        out[i] = { k = e.k, w = e.st.w, g = e.st.g, t = e.st.t, bg = e.st.bg }
+    end
+    return out
+end
+
+--- Tells every ticked group which matches we have, and shares the Statistics we read.
 function Comm.Announce(onlyBG)
-    local ids = Comm.RecentIds()
-    if #ids == 0 then return end
+    local ids, stats = Comm.RecentIds(), Comm.StatsList()
+    if #ids == 0 and #stats == 0 then return end
+    local function send(ch, dist, target)
+        if #ids > 0 then Comm.Send({ op = "have", ch = ch, ids = ids }, dist, target) end
+        if #stats > 0 then Comm.Send({ op = "stats", ch = ch, s = stats }, dist, target) end
+    end
     if inBattleground() then
-        if Comm.Enabled("bg") then Comm.Send({ op = "have", ch = "bg", ids = ids }, "INSTANCE_CHAT") end
+        if Comm.Enabled("bg") then send("bg", "INSTANCE_CHAT") end
         return
     end
     if onlyBG then return end
-    if Comm.Enabled("guild") and IsInGuild and IsInGuild() then Comm.Send({ op = "have", ch = "guild", ids = ids }, "GUILD") end
+    if Comm.Enabled("guild") and IsInGuild and IsInGuild() then send("guild", "GUILD") end
     if Comm.Enabled("party") then
-        if IsInRaid() then Comm.Send({ op = "have", ch = "party", ids = ids }, "RAID")
-        elseif IsInGroup() then Comm.Send({ op = "have", ch = "party", ids = ids }, "PARTY") end
+        if IsInRaid() then send("party", "RAID")
+        elseif IsInGroup() then send("party", "PARTY") end
     end
     if Comm.Enabled("friends") then
-        for _, name in ipairs(onlineFriends()) do Comm.Send({ op = "have", ch = "friends", ids = ids }, "WHISPER", name) end
+        for _, name in ipairs(onlineFriends()) do send("friends", "WHISPER", name) end
     end
 end
 
@@ -306,6 +328,14 @@ function Comm.OnMessage(prefix, text, dist, sender)
                 Comm.Send({ op = "match", ch = ch, m = copy }, "WHISPER", sender)
             end
         end
+    elseif msg.op == "stats" and type(msg.s) == "table" then
+        local stored = 0
+        for i, e in ipairs(msg.s) do
+            if i > Comm.STATS_MAX then break end
+            if type(e) == "table" and recent(e.t) and ns.Store.AddSharedStats(e, who) then stored = stored + 1 end
+        end
+        ns.Log("comm", "stats from %s: %d of %d stored", who, stored, #msg.s)
+        if stored > 0 then recalcSoon() end
     elseif msg.op == "match" and type(msg.m) == "table" then
         local m = {}
         for _, f in ipairs(FIELDS) do m[f] = msg.m[f] end

@@ -26,7 +26,7 @@ Stats.RETRY = 60
 --- Read recently enough not to ask again: good numbers younger than REFRESH, or anything read in this battleground.
 function Stats.Recent(key)
     local st = key and BattleScoreDB.stats[key]
-    if not st then return false end
+    if not st or st.src then return false end -- shared by someone else: still read it ourselves
     if st.bg and time() - (st.t or 0) < REFRESH then return true end
     return bgStart ~= nil and (st.t or 0) >= bgStart
 end

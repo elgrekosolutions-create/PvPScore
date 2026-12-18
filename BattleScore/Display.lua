@@ -59,7 +59,8 @@ end
 function D.Details(r)
     local perf = r.est and string.format("|cff999999~%d estimated from the win rate|r", r.perf + 0.5) or R.Colored(r.perf)
     return string.format("win rate %s (%d/%d%s), performance %s (%d rated%s)%s", R.Colored(r.team), r.wins or 0,
-        r.games or 0, r.verified and ", from Statistics" or "", perf, r.pn or 0,
+        r.games or 0, r.verified and (r.sharedBy and (", Statistics shared by " .. ns.Util.ShowName(r.sharedBy))
+            or ", from Statistics") or "", perf, r.pn or 0,
         (r.defs or 0) > 0 and string.format(", defender in %d", r.defs) or "",
         r.tag and "  ? win rate and performance disagree" or "")
         .. (r.perfOnly and "  (enemy faction: score is match performance only)" or "")

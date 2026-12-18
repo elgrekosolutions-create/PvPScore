@@ -61,7 +61,10 @@ message, announcing, and the recompute after received matches.
    gear level): "typical" = the median player's damage + healing (one inflated line can't move it); the tick
    tolerance is 3% of a value or 2% of typical; the inflation check prices a KB / objective / death at the match's
    damage per killing blow.
-3. **The sender must be in the scoreboard** (name part matches a player). Otherwise → strike.
+3. **The sender must be in the scoreboard** (name part matches a player, "Name Surname" and "Name-Surname" alike).
+   Otherwise the match is ignored: **no strike** and not refused (0.5.1). Faking only works with yourself on the
+   scoreboard, so a match without its sender is far more likely a name quirk than an attack (before 0.4 a space-form
+   sender name struck and blocked honest friends this way; schema 4 forgave those strikes).
 4. ≤ 50 shared matches per sender per day.
 5. Two versions of the same battleground (same map and players, ending within 5 minutes):
    - **Within tolerance = the same match.** DoTs and HoTs keep ticking after the end, so clients reading the
@@ -78,6 +81,8 @@ message, announcing, and the recompute after received matches.
      4. a tie keeps the version we already had.
    - The removed version goes to `disputes` (audit, last 50) and its sender (and anyone who confirmed it) gets a strike.
 6. **3 strikes = blocked**: their messages are ignored, and matches only they vouched for stop counting (kept, not deleted).
+   Strikes count once per KIND of problem per sender (0.5.1): a batch failing the same check, or a bug repeating in a
+   loop, is one strike, so blocking takes three different kinds of bad data.
 
 ## Threats and what covers them
 | Threat | Covered by |
@@ -94,3 +99,16 @@ message, announcing, and the recompute after received matches.
   confirmed them, and count matches we saw ourselves above everything else.
 - A sole witness's match counts until contradicted. Option: count single-source shared matches at half weight.
 - Statistics read from other players come straight from the game and can't be faked by a sender (they're never shared).
+
+## Shared Statistics (0.5.1)
+Statistics (battlegrounds won/played, total and per BG) are the strongest signal and tiny to send, so each announce
+also sends a `stats` message: up to 120 entries we read ourselves in the last month, newest first. Anyone's, not only
+the sender's own: a fake entry can only last until someone reads that player in game.
+- Our own read always wins and is never replaced by a shared one; a shared entry only replaces an older shared one,
+  and never with fewer games.
+- Shared entries are never counted as "read" (`Stats.Recent`), so the scanner and hover still read the player for
+  real and replace them.
+- Only first-hand reads are sent: shared entries are never passed on (no rumour chains).
+- Sanity: wins <= games, each BG's games <= the total, counts below 100000, known BG keys only, no entry about the
+  receiver, not older than a month. Bad entries are dropped without a strike.
+- Shown as "Statistics shared by <name>" in the details.
